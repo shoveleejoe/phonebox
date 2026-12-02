@@ -2705,6 +2705,7 @@ function rotationPages() {
   const list = want && want.length ? want.filter((id) => ids.includes(id)) : ids;
   return list.length >= 2 ? list : null;
 }
+let rotLast = null; // the page id a rotation list last stepped to, where the list goes on from while it shows
 /** The next page id to step to, or null when a step would have to wait: it is skipped, never queued. */
 export function rotationDue(now = Date.now()) {
   if (PREVIEW) return null;
@@ -2732,9 +2733,11 @@ export function rotationDue(now = Date.now()) {
     if (visiblePages().length >= pages.length) return null;
     return pages[curPage >= lastStop() ? 0 : Math.min(pages.length - 1, curPage + pagesPerTurn())].id;
   }
-  // A chosen list keeps its order, counted from the first page on screen. Spanned, a listed page that already shows
-  // (on the other screen) is no step, so the next one after it goes; with every listed page on screen there is none.
-  const at = list.indexOf(pages[curPage]?.id);
+  // A chosen list keeps its order, counted from the page rotation last went to while that one still shows (spanned it
+  // can land on the right or bottom screen, beside an unlisted page), else from the first page on screen. A listed page
+  // that already shows (on the other screen) is no step, so the next one after it goes; with all of them on screen, none.
+  const last = rotLast && list.includes(rotLast) && pageShown(pages.find((p) => p.id === rotLast)) ? rotLast : null;
+  const at = list.indexOf(last || pages[curPage]?.id);
   for (let k = 1; k <= list.length; k++) {
     const id = list[(at + k) % list.length];
     if (!pageShown(pages.find((p) => p.id === id))) return id;
@@ -2759,6 +2762,7 @@ export function rotationTick(now = Date.now()) {
   const turn = rotationTurns(rotationPages());
   if (i < 0 || (turn ? i === curPage : onScreen(i))) return false;
   rotAt = now;
+  rotLast = turn ? null : id;
   if (turn) turnPage(1, true, { wrap: true });
   else goPage(i, true);
   return true;

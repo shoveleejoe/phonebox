@@ -457,4 +457,38 @@ test.describe('the visible page while spanned', () => {
     expect(await rotate(page)).toEqual([3, 4]);
     expect(await rotate(page)).toEqual([0, 1]);
   });
+
+  // a listed page can land on the right or bottom screen, beside an unlisted one: the list goes on from where rotation
+  // went, not from the first page on screen, or it starts over and some listed page is never reached
+  const listedShown = async (page, steps) => {
+    const seen = new Set();
+    const views = [];
+    for (let k = 0; k < steps; k++) {
+      const v = await rotate(page);
+      views.push(v);
+      for (const i of v) seen.add(`p${i + 1}`);
+    }
+    return { views, seen: [...seen].sort() };
+  };
+
+  test('a rotation list goes on in order when a listed page lands on the right-hand screen', async ({ page }) => {
+    await openPanel(page, { display: { ...rotating, rotationPages: ['p2', 'p5', 'p1'] } });
+    await hingeTo(page, VHINGE);
+    await go(page, 2);
+    expect(await visible(page)).toEqual([2, 3]);
+    const { views, seen } = await listedShown(page, 5);
+    // p2, then p5 (on the right of p4), then p1; p2 is already beside p1, so p5 follows again
+    expect(views).toEqual([[1, 2], [3, 4], [0, 1], [3, 4], [0, 1]]);
+    for (const id of ['p1', 'p2', 'p5']) expect(seen).toContain(id);
+  });
+
+  test('a rotation list goes on in order when a listed page lands on the bottom screen', async ({ page }) => {
+    await openPanel(page, { size: LAPTOP, display: { ...rotating, rotationPages: ['p2', 'p4', 'p5'] } });
+    await hingeTo(page, HHINGE);
+    await go(page, 0);
+    const { views, seen } = await listedShown(page, 4);
+    // p2 already shows below p1, so p4 (below p3), then p5, then round to p2
+    expect(views).toEqual([[2, 3], [4], [0, 1], [2, 3]]);
+    for (const id of ['p2', 'p4', 'p5']) expect(seen).toContain(id);
+  });
 });
