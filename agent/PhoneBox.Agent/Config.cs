@@ -349,7 +349,7 @@ public sealed class DisplayConfig
     public string PageBar { get; set; } = "dots";
     /// <summary>Where the page bar goes: bottom (the top with <see cref="ControlsTop"/>), left or right.</summary>
     public string PageBarSide { get; set; } = "bottom";
-    /// <summary>On a dual-screen phone (Surface Duo): pages (the pages span both screens), mirror (the second screen repeats the first) or off (ignore the second screen).</summary>
+    /// <summary>On a dual-screen phone (Surface Duo): pages (while the panel spans both screens of a device with a hinge, each screen shows its own page) or off (the spanned panel is one wide screen, as before).</summary>
     public string DualScreen { get; set; } = "pages";
     /// <summary>On a dual-screen phone: the id of the page kept on one screen while the other screen pages; null = no page is pinned.</summary>
     public string? DualPin { get; set; }
@@ -1115,7 +1115,7 @@ public sealed partial class ConfigStore(string path)
         c.Display.WeekStart = c.Display.WeekStart is "auto" or "sunday" ? c.Display.WeekStart : "monday";
         c.Display.PageBar = c.Display.PageBar is "dots" or "auto" or "bar" or "hidden" ? c.Display.PageBar : "dots";
         c.Display.PageBarSide = c.Display.PageBarSide is "bottom" or "left" or "right" ? c.Display.PageBarSide : "bottom";
-        c.Display.DualScreen = c.Display.DualScreen is "pages" or "mirror" or "off" ? c.Display.DualScreen : "pages";
+        c.Display.DualScreen = c.Display.DualScreen is "pages" or "off" ? c.Display.DualScreen : "pages";
         c.Display.DualPinSide = c.Display.DualPinSide is "start" or "end" ? c.Display.DualPinSide : "end";
         c.Display.IdleReturnSec = Math.Clamp(c.Display.IdleReturnSec, 0, 3600);
         c.Display.IdleDimMin = Math.Clamp(c.Display.IdleDimMin, 0, 1440);

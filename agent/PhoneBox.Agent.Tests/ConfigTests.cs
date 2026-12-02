@@ -1160,6 +1160,7 @@ public class DualScreenConfigTests
     [InlineData("""{"display":{"dualScreen":"off","dualPinSide":"start"}}""", "off", null, "start")]
     [InlineData("""{"display":{"dualScreen":"wide","dualPinSide":"top"}}""", "pages", null, "end")]
     [InlineData("""{"display":{"dualPin":"  "}}""", "pages", null, "end")]
+    [InlineData("""{"display":{"dualScreen":"mirror"}}""", "pages", null, "end")]
     public void ATwoScreenSettingThePanelDoesNotKnowIsSavedAsTheDefault(string inputJson, string mode, string? pin, string side)
     {
         var display = SavedConfig(inputJson).Display;
