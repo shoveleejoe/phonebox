@@ -1954,8 +1954,9 @@ let lastHour12 = null;
 // The fold as the native app last reported it (CSS px, relative to the viewport), or null. It can arrive before the first
 // layout, so it is only kept here: buildLayout reads it.
 let hinge = null;
-/** The source of the last hinge the app reported ("WindowManager" or "DisplayMask"): the overview's diagnostics line. Stays empty on a
- *  phone, which never reports one, so the line is only there on a device with a hinge. */
+/** The source of the last hinge the app reported ("WindowManager" or "DisplayMask"), kept after unspanning so the overview's
+ *  diagnostics line can say which path last worked. Stays empty on a phone, which never reports one, so the line is only there
+ *  on a device with a hinge. */
 let hingeSource = '';
 /** The panes while spanned (dual.js), else null. Recomputed by buildLayout from the hinge, the window and the settings. */
 export let dual = null;
@@ -2015,10 +2016,25 @@ export function applyDual() {
   if (JSON.stringify(dual) !== before) goPage(curPage, true);
 }
 
+/** Two decimals at most, as the native app rounds them, without trailing zeros. */
+const hingeNum = (v) => String(Math.round(Number(v) * 100) / 100);
+/** The overview's diagnostics line (spec: Diagnostics): which hinge path works on this device and where the fold is, for
+ *  the owner to read without a debugger. While no hinge is reported it says none and names the path that last worked. */
+function renderHingeLine() {
+  const oh = $('ovHinge');
+  if (!oh) return;
+  oh.hidden = !hingeSource;
+  oh.textContent = !hingeSource ? ''
+    : hinge ? t('panel.hingeSource', { source: hingeSource, rect: `${hingeNum(hinge.x)},${hingeNum(hinge.y)} ${hingeNum(hinge.w)}×${hingeNum(hinge.h)}` })
+    : t('panel.hingeNone', { source: hingeSource });
+}
+
+// defined after its helpers: the native app may call it the moment it is assigned
 window.onAndroidHinge = (o) => {
   hinge = o && typeof o === 'object' ? o : null;
-  if (hinge) hingeSource = String(hinge.source || '');
+  if (hinge) hingeSource = String(hinge.source || '?');
   if (layoutKey) applyDual();
+  renderHingeLine();
 };
 
 /** The pager indices on screen: the current page, and while spanned the one beside or below it. With a pinned screen
@@ -2985,10 +3001,7 @@ export function openOverview() {
     return t;
   };
   $('ovGrid').replaceChildren(...pages.map(tile));
-  // which hinge path works on this device, for the owner to read without a debugger (spec: Diagnostics)
-  const oh = $('ovHinge');
-  oh.hidden = !hingeSource;
-  oh.textContent = hingeSource ? t('panel.hingeSource', { source: hingeSource }) : '';
+  renderHingeLine();
   renderRulesBtn();
   renderAodBtn();
   // the phone's own Phone bridge screen (clipboard sharing with a Mac): only inside the Android app, and only when the agent
@@ -3196,16 +3209,19 @@ $('dots').addEventListener('click', (e) => {
   openOverview();
 });
 
-// Long press on an empty part of a page opens the overview too.
+// Long press on an empty part of a page opens the overview too. The pinned screen (spanned, a page outside the pager)
+// takes the same press, so the overview opens from either screen.
 export let pressTimer = 0;
 export let pressAt = null;
-pager.addEventListener('pointerdown', (e) => {
-  if (!e.target.classList.contains('grid') && !e.target.classList.contains('page')) return;
-  pressAt = [e.clientX, e.clientY];
-  pressTimer = setTimeout(() => { pressAt = null; openOverview(); }, 550);
-});
-pager.addEventListener('pointermove', (e) => { if (pressAt && Math.hypot(e.clientX - pressAt[0], e.clientY - pressAt[1]) > 12) { clearTimeout(pressTimer); pressAt = null; } });
-['pointerup', 'pointercancel'].forEach((ev) => pager.addEventListener(ev, () => { clearTimeout(pressTimer); pressAt = null; }));
+for (const el of [pager, pinPane]) {
+  el.addEventListener('pointerdown', (e) => {
+    if (!e.target.classList.contains('grid') && !e.target.classList.contains('page')) return;
+    pressAt = [e.clientX, e.clientY];
+    pressTimer = setTimeout(() => { pressAt = null; openOverview(); }, 550);
+  });
+  el.addEventListener('pointermove', (e) => { if (pressAt && Math.hypot(e.clientX - pressAt[0], e.clientY - pressAt[1]) > 12) { clearTimeout(pressTimer); pressAt = null; } });
+  ['pointerup', 'pointercancel'].forEach((ev) => el.addEventListener(ev, () => { clearTimeout(pressTimer); pressAt = null; }));
+}
 
 // Edge swipe wrap-around: swiping left on the last page wraps to the first page,
 // and swiping right on the first page wraps to the last page.
@@ -3260,8 +3276,8 @@ function finishSwipe(x, y) {
   const dy = y - swipeStartY;
   const dt = Date.now() - swipeStartTime;
 
-  // spanned with every page already on screen there is nothing to wrap to
-  if (visiblePages().length >= pages.length) return;
+  // spanned with every page already on screen there is nothing to wrap to (one screen keeps its old behaviour exactly)
+  if (span() && visiblePages().length >= pages.length) return;
   if (dt < 700 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {
     // spanned, the last position shows the last page on the right or at the bottom, with another page before it
     const last = lastStop();

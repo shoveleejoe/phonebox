@@ -21,10 +21,12 @@ export function dualLayout(viewW, viewH, hinge, display) {
   // A hinge that reaches past the viewport (stale report, split-screen with another app) leaves no second pane.
   // The native hinge is fractional (1800 px / 2.625 = 685.71) while innerHeight is an integer, so the cross axis
   // gets 1 px of slack; the split axis must still fit exactly.
+  // It must also cross the whole viewport: a rotation while spanned delivers the new hinge and the new viewport size
+  // separately, and in between the old hinge (or the new one in the old viewport) would cut a sliver of a pane.
   const TOL = 1;
   const fits = vertical
-    ? x >= 0 && x + w <= viewW && y >= -TOL && y + h <= viewH + TOL
-    : y >= 0 && y + h <= viewH && x >= -TOL && x + w <= viewW + TOL;
+    ? x >= 0 && x + w <= viewW && y >= -TOL && y <= TOL && h >= viewH - TOL && y + h <= viewH + TOL
+    : y >= 0 && y + h <= viewH && x >= -TOL && x <= TOL && w >= viewW - TOL && x + w <= viewW + TOL;
   if (!fits) return null;
 
   const panes = vertical

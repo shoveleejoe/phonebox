@@ -26,7 +26,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Left or top",
       "s.display.duoPinSide.end": "Right or bottom",
       "s.display.duoHint": "Applies only while the panel spans both screens of a device with a hinge. On such a device the panel follows the device's rotation unless the layout is off.",
-      "panel.hingeSource": "Hinge: {source}"
+      "panel.hingeSource": "Hinge: {source} {rect}",
+      "panel.hingeNone": "Hinge: none (last: {source})"
     }
   },
   "tr": {
@@ -41,7 +42,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Sol veya üst",
       "s.display.duoPinSide.end": "Sağ veya alt",
       "s.display.duoHint": "Yalnızca panel, menteşeli bir cihazın iki ekranına birden yayıldığında geçerlidir. Böyle bir cihazda, düzen kapalı değilse panel cihazın dönüşünü izler.",
-      "panel.hingeSource": "Menteşe: {source}"
+      "panel.hingeSource": "Menteşe: {source} {rect}",
+      "panel.hingeNone": "Menteşe: yok (son: {source})"
     }
   },
   "de": {
@@ -56,7 +58,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Links oder oben",
       "s.display.duoPinSide.end": "Rechts oder unten",
       "s.display.duoHint": "Gilt nur, solange das Panel beide Bildschirme eines Geräts mit Scharnier überspannt. Auf einem solchen Gerät folgt das Panel der Drehung des Geräts, außer das Layout ist aus.",
-      "panel.hingeSource": "Scharnier: {source}"
+      "panel.hingeSource": "Scharnier: {source} {rect}",
+      "panel.hingeNone": "Scharnier: keins (zuletzt: {source})"
     }
   },
   "fr": {
@@ -71,7 +74,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Gauche ou haut",
       "s.display.duoPinSide.end": "Droite ou bas",
       "s.display.duoHint": "S'applique uniquement lorsque le panneau s'étend sur les deux écrans d'un appareil à charnière. Sur un tel appareil, le panneau suit la rotation de l'appareil, sauf si la disposition est désactivée.",
-      "panel.hingeSource": "Charnière : {source}"
+      "panel.hingeSource": "Charnière : {source} {rect}",
+      "panel.hingeNone": "Charnière : aucune (dernière : {source})"
     }
   },
   "es": {
@@ -86,7 +90,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Izquierda o arriba",
       "s.display.duoPinSide.end": "Derecha o abajo",
       "s.display.duoHint": "Solo se aplica mientras el panel abarca las dos pantallas de un dispositivo con bisagra. En un dispositivo así, el panel sigue la rotación del dispositivo, salvo que la disposición esté desactivada.",
-      "panel.hingeSource": "Bisagra: {source}"
+      "panel.hingeSource": "Bisagra: {source} {rect}",
+      "panel.hingeNone": "Bisagra: ninguna (última: {source})"
     }
   },
   "it": {
@@ -101,7 +106,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Sinistra o alto",
       "s.display.duoPinSide.end": "Destra o basso",
       "s.display.duoHint": "Vale solo mentre il pannello occupa entrambi gli schermi di un dispositivo con cerniera. Su un dispositivo del genere il pannello segue la rotazione del dispositivo, a meno che la disposizione sia disattivata.",
-      "panel.hingeSource": "Cerniera: {source}"
+      "panel.hingeSource": "Cerniera: {source} {rect}",
+      "panel.hingeNone": "Cerniera: nessuna (ultima: {source})"
     }
   },
   "pt": {
@@ -116,7 +122,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Esquerda ou cima",
       "s.display.duoPinSide.end": "Direita ou baixo",
       "s.display.duoHint": "Aplica-se apenas enquanto o painel ocupa os dois ecrãs de um dispositivo com dobradiça. Num dispositivo assim, o painel segue a rotação do dispositivo, a não ser que a disposição esteja desativada.",
-      "panel.hingeSource": "Dobradiça: {source}"
+      "panel.hingeSource": "Dobradiça: {source} {rect}",
+      "panel.hingeNone": "Dobradiça: nenhuma (última: {source})"
     }
   },
   "pt-BR": {
@@ -131,7 +138,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Esquerda ou em cima",
       "s.display.duoPinSide.end": "Direita ou embaixo",
       "s.display.duoHint": "Vale apenas enquanto o painel ocupa as duas telas de um dispositivo com dobradiça. Em um dispositivo assim, o painel acompanha a rotação do dispositivo, a menos que o layout esteja desativado.",
-      "panel.hingeSource": "Dobradiça: {source}"
+      "panel.hingeSource": "Dobradiça: {source} {rect}",
+      "panel.hingeNone": "Dobradiça: nenhuma (última: {source})"
     }
   },
   "ro": {
@@ -146,7 +154,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Stânga sau sus",
       "s.display.duoPinSide.end": "Dreapta sau jos",
       "s.display.duoHint": "Se aplică doar cât timp panoul se întinde pe ambele ecrane ale unui dispozitiv cu balama. Pe un astfel de dispozitiv, panoul urmează rotirea dispozitivului, dacă aspectul nu este dezactivat.",
-      "panel.hingeSource": "Balama: {source}"
+      "panel.hingeSource": "Balama: {source} {rect}",
+      "panel.hingeNone": "Balama: niciuna (ultima: {source})"
     }
   },
   "nl": {
@@ -161,7 +170,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Links of boven",
       "s.display.duoPinSide.end": "Rechts of onder",
       "s.display.duoHint": "Geldt alleen zolang het paneel beide schermen van een apparaat met scharnier beslaat. Op zo'n apparaat volgt het paneel de draaiing van het apparaat, tenzij de indeling uit staat.",
-      "panel.hingeSource": "Scharnier: {source}"
+      "panel.hingeSource": "Scharnier: {source} {rect}",
+      "panel.hingeNone": "Scharnier: geen (laatst: {source})"
     }
   },
   "pl": {
@@ -176,7 +186,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Lewy lub górny",
       "s.display.duoPinSide.end": "Prawy lub dolny",
       "s.display.duoHint": "Działa tylko wtedy, gdy panel obejmuje oba ekrany urządzenia z zawiasem. Na takim urządzeniu panel podąża za obrotem urządzenia, chyba że układ jest wyłączony.",
-      "panel.hingeSource": "Zawias: {source}"
+      "panel.hingeSource": "Zawias: {source} {rect}",
+      "panel.hingeNone": "Zawias: brak (ostatnio: {source})"
     }
   },
   "ru": {
@@ -191,7 +202,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Левый или верхний",
       "s.display.duoPinSide.end": "Правый или нижний",
       "s.display.duoHint": "Действует, только пока панель занимает оба экрана устройства с шарниром. На таком устройстве панель следует за поворотом устройства, если макет не выключен.",
-      "panel.hingeSource": "Шарнир: {source}"
+      "panel.hingeSource": "Шарнир: {source} {rect}",
+      "panel.hingeNone": "Шарнир: нет (последний: {source})"
     }
   },
   "el": {
@@ -206,7 +218,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Αριστερά ή πάνω",
       "s.display.duoPinSide.end": "Δεξιά ή κάτω",
       "s.display.duoHint": "Ισχύει μόνο όσο ο πίνακας απλώνεται και στις δύο οθόνες μιας συσκευής με μεντεσέ. Σε μια τέτοια συσκευή ο πίνακας ακολουθεί την περιστροφή της συσκευής, εκτός αν η διάταξη είναι ανενεργή.",
-      "panel.hingeSource": "Μεντεσές: {source}"
+      "panel.hingeSource": "Μεντεσές: {source} {rect}",
+      "panel.hingeNone": "Μεντεσές: κανένας (τελευταίος: {source})"
     }
   },
   "vi": {
@@ -221,7 +234,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Trái hoặc trên",
       "s.display.duoPinSide.end": "Phải hoặc dưới",
       "s.display.duoHint": "Chỉ áp dụng khi bảng điều khiển trải rộng trên cả hai màn hình của thiết bị có bản lề. Trên thiết bị như vậy, bảng điều khiển xoay theo thiết bị, trừ khi bố cục bị tắt.",
-      "panel.hingeSource": "Bản lề: {source}"
+      "panel.hingeSource": "Bản lề: {source} {rect}",
+      "panel.hingeNone": "Bản lề: không có (lần cuối: {source})"
     }
   },
   "zh": {
@@ -236,7 +250,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "左侧或上方",
       "s.display.duoPinSide.end": "右侧或下方",
       "s.display.duoHint": "仅在面板横跨带铰链设备的两块屏幕时生效。在这类设备上，除非关闭此布局，否则面板会跟随设备旋转。",
-      "panel.hingeSource": "铰链：{source}"
+      "panel.hingeSource": "铰链：{source} {rect}",
+      "panel.hingeNone": "铰链：无（上次：{source}）"
     }
   },
   "ja": {
@@ -251,7 +266,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "左または上",
       "s.display.duoPinSide.end": "右または下",
       "s.display.duoHint": "パネルがヒンジ付きデバイスの両方の画面にまたがっている間だけ適用されます。そのようなデバイスでは、レイアウトがオフでない限り、パネルはデバイスの回転に従います。",
-      "panel.hingeSource": "ヒンジ：{source}"
+      "panel.hingeSource": "ヒンジ：{source} {rect}",
+      "panel.hingeNone": "ヒンジ：なし（前回：{source}）"
     }
   },
   "ko": {
@@ -266,7 +282,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "왼쪽 또는 위",
       "s.display.duoPinSide.end": "오른쪽 또는 아래",
       "s.display.duoHint": "패널이 힌지가 있는 기기의 두 화면에 걸쳐 있을 때만 적용됩니다. 이런 기기에서는 레이아웃을 끄지 않는 한 패널이 기기의 회전을 따릅니다.",
-      "panel.hingeSource": "힌지: {source}"
+      "panel.hingeSource": "힌지: {source} {rect}",
+      "panel.hingeNone": "힌지: 없음 (마지막: {source})"
     }
   },
   "id": {
@@ -281,7 +298,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Kiri atau atas",
       "s.display.duoPinSide.end": "Kanan atau bawah",
       "s.display.duoHint": "Hanya berlaku saat panel membentang di kedua layar perangkat berengsel. Di perangkat seperti itu, panel mengikuti rotasi perangkat kecuali tata letaknya nonaktif.",
-      "panel.hingeSource": "Engsel: {source}"
+      "panel.hingeSource": "Engsel: {source} {rect}",
+      "panel.hingeNone": "Engsel: tidak ada (terakhir: {source})"
     }
   },
   "th": {
@@ -296,7 +314,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "ซ้ายหรือบน",
       "s.display.duoPinSide.end": "ขวาหรือล่าง",
       "s.display.duoHint": "ใช้เฉพาะตอนที่แผงขยายคร่อมทั้งสองหน้าจอของอุปกรณ์ที่มีบานพับ บนอุปกรณ์แบบนี้ แผงจะหมุนตามอุปกรณ์ เว้นแต่จะปิดเลย์เอาต์ไว้",
-      "panel.hingeSource": "บานพับ: {source}"
+      "panel.hingeSource": "บานพับ: {source} {rect}",
+      "panel.hingeNone": "บานพับ: ไม่มี (ล่าสุด: {source})"
     }
   },
   "uk": {
@@ -311,7 +330,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Лівий або верхній",
       "s.display.duoPinSide.end": "Правий або нижній",
       "s.display.duoHint": "Діє, лише поки панель займає обидва екрани пристрою з шарніром. На такому пристрої панель слідує за поворотом пристрою, якщо макет не вимкнено.",
-      "panel.hingeSource": "Шарнір: {source}"
+      "panel.hingeSource": "Шарнір: {source} {rect}",
+      "panel.hingeNone": "Шарнір: немає (останній: {source})"
     }
   },
   "hi": {
@@ -326,7 +346,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "बाएँ या ऊपर",
       "s.display.duoPinSide.end": "दाएँ या नीचे",
       "s.display.duoHint": "यह तभी लागू होता है जब पैनल कब्ज़े वाले डिवाइस की दोनों स्क्रीन पर फैला हो। ऐसे डिवाइस पर लेआउट बंद न हो तो पैनल डिवाइस के घूमने के साथ घूमता है।",
-      "panel.hingeSource": "कब्ज़ा: {source}"
+      "panel.hingeSource": "कब्ज़ा: {source} {rect}",
+      "panel.hingeNone": "कब्ज़ा: कोई नहीं (पिछला: {source})"
     }
   },
   "cs": {
@@ -341,7 +362,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "Vlevo nebo nahoře",
       "s.display.duoPinSide.end": "Vpravo nebo dole",
       "s.display.duoHint": "Platí jen tehdy, když panel zabírá oba displeje zařízení s pantem. Na takovém zařízení panel sleduje otočení zařízení, pokud není rozvržení vypnuto.",
-      "panel.hingeSource": "Pant: {source}"
+      "panel.hingeSource": "Pant: {source} {rect}",
+      "panel.hingeNone": "Pant: žádný (naposledy: {source})"
     }
   },
   "ar": {
@@ -356,7 +378,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "اليسار أو الأعلى",
       "s.display.duoPinSide.end": "اليمين أو الأسفل",
       "s.display.duoHint": "ينطبق فقط عندما تمتد اللوحة على شاشتي جهاز ذي مفصلة. على مثل هذا الجهاز تتبع اللوحة دوران الجهاز ما لم يكن التخطيط متوقفًا.",
-      "panel.hingeSource": "المفصلة: {source}"
+      "panel.hingeSource": "المفصلة: {source} {rect}",
+      "panel.hingeNone": "المفصلة: لا شيء (الأخير: {source})"
     }
   },
   "zh-Hant": {
@@ -371,7 +394,8 @@ window.PhoneBoxLocaleData = Object.assign(pbDuoMerge(window.PhoneBoxLocaleData |
       "s.display.duoPinSide.start": "左側或上方",
       "s.display.duoPinSide.end": "右側或下方",
       "s.display.duoHint": "僅在面板橫跨具鉸鏈裝置的兩個螢幕時生效。在這類裝置上，除非關閉此版面配置，否則面板會跟隨裝置旋轉。",
-      "panel.hingeSource": "鉸鏈：{source}"
+      "panel.hingeSource": "鉸鏈：{source} {rect}",
+      "panel.hingeNone": "鉸鏈：無（上次：{source}）"
     }
   }
 }));

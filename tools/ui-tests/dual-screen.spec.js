@@ -48,6 +48,16 @@ test.describe('dualLayout', () => {
     expect(d.panes[1].x).toBeCloseTo(546.29, 2);
   });
 
+  // A rotation while spanned reports the new hinge and resizes the viewport separately, in either order. Until both
+  // have landed, the hinge crosses the viewport the wrong way and must not build a pane.
+  test('a vertical hinge from before a rotation is ignored in a laptop-shaped viewport', async ({ page }) => {
+    expect(await run(page, [686, 1060, { x: 514.29, y: 0, w: 32, h: 685.71, orientation: 'vertical' }, {}])).toBeNull();
+  });
+
+  test('a horizontal hinge from after a rotation is ignored in a book-shaped viewport', async ({ page }) => {
+    expect(await run(page, [1060, 686, { x: 0, y: 514.29, w: 685.71, h: 32, orientation: 'horizontal' }, {}])).toBeNull();
+  });
+
   test('returns null for a non-finite or empty viewport', async ({ page }) => {
     expect(await run(page, [NaN, 686, VHINGE, {}])).toBeNull();
     expect(await run(page, [1060, undefined, VHINGE, {}])).toBeNull();
@@ -243,6 +253,39 @@ test.describe('two pages while spanned', () => {
     expect(first.length).toBeGreaterThan(0);
     for (const l of first) expect(l, JSON.stringify(l)).toMatchObject({ dual: true, width: 514 });
     expect(await visible(page)).toEqual([0, 1]);
+  });
+
+  // The real cold start on a spanned Duo: HingeWatcher pushes only on a change, and its first push can come before the
+  // document has loaded (and none comes after a web.reload()), so the panel's own startup read of bridge.hinge() is
+  // what lays out two panes. Nothing calls onAndroidHinge here.
+  test('cold start spanned: the startup bridge.hinge() read alone lays out two panes', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await seedPanel(page);
+    await page.addInitScript((h) => {
+      window.__hingeReads = 0;
+      window.Android = {
+        hinge: () => { window.__hingeReads++; return JSON.stringify(h); },
+        haptic() {},
+      };
+      window.__firstLayouts = [];
+      new MutationObserver(() => {
+        const p = document.querySelector('#pager > .page');
+        if (!p || window.__firstLayouts.some((l) => l.id === p.dataset.id)) return;
+        window.__firstLayouts.push({ id: p.dataset.id, dual: document.body.classList.contains('dual-v'), width: p.getBoundingClientRect().width });
+      }).observe(document, { subtree: true, childList: true });
+    }, { x: 514.29, y: 0, w: 32, h: 685.71, orientation: 'vertical', source: 'WindowManager' });
+    for (const load of [() => page.goto('/panel/'), () => page.reload()]) {
+      await load();
+      await expect(page.locator('.page[data-id="p1"]')).toBeAttached();
+      expect(await page.evaluate(() => window.__hingeReads)).toBeGreaterThan(0);
+      const first = await page.evaluate(() => window.__firstLayouts);
+      expect(first.length).toBeGreaterThan(0);
+      for (const l of first) expect(l, JSON.stringify(l)).toMatchObject({ dual: true });
+      for (const l of first) expect(l.width).toBeCloseTo(514.29, 1);
+      expect(await visible(page)).toEqual([0, 1]);
+    }
+    expect(errors).toEqual([]);
   });
 
   test('a smooth move cut short by unspanning settles on the page it was going to', async ({ page }) => {
@@ -692,7 +735,21 @@ test.describe('settings and the hinge readout', () => {
     await page.evaluate(() => window.closeOverview?.());
     await hingeTo(page, { ...VHINGE, source: 'DisplayMask' });
     await page.evaluate(() => window.openOverview());
-    await expect(page.locator('.ov-head')).toContainText('Hinge: DisplayMask');
+    await expect(page.locator('#ovHinge')).toHaveText('Hinge: DisplayMask 514,0 32×686');
+  });
+
+  test('the hinge line shows the rect while spanned, and none with the last source after unspanning', async ({ page }) => {
+    await openPanel(page);
+    await hingeTo(page, { x: 514.29, y: 0, w: 32, h: 685.71, orientation: 'vertical', source: 'WindowManager' });
+    await page.evaluate(() => window.openOverview());
+    await expect(page.locator('#ovHinge')).toHaveText('Hinge: WindowManager 514.29,0 32×685.71');
+    // the line follows the hinge while the overview is open
+    await hingeTo(page, null);
+    await expect(page.locator('#ovHinge')).toHaveText('Hinge: none (last: WindowManager)');
+    await expect(page.locator('#ovHinge')).toBeVisible();
+    await page.evaluate(() => window.closeOverview?.());
+    await page.evaluate(() => window.openOverview());
+    await expect(page.locator('#ovHinge')).toHaveText('Hinge: none (last: WindowManager)');
   });
 });
 
@@ -721,6 +778,17 @@ test.describe('a screen pinned to a page', () => {
     const shown = await shownIds(page);
     return (await pagerBoxes(page)).filter((b) => shown.includes(b.id));
   };
+
+  test('a long press on an empty spot of the pinned screen opens the overview, as on the pager', async ({ page }) => {
+    await pinned(page, 'end');
+    await hingeTo(page, VHINGE);
+    await expect(page.locator('#pinPane .page')).toHaveAttribute('data-id', 'p3');
+    const empty = await page.locator('#pinPane .page').boundingBox();
+    await page.mouse.move(empty.x + empty.width - 10, empty.y + empty.height - 10);
+    await page.mouse.down();
+    await expect(page.locator('#overview')).toBeVisible({ timeout: 2000 });
+    await page.mouse.up();
+  });
 
   test('pin: book, end: P3 fills the right screen and the left one turns one page at a time through the rest', async ({ page }) => {
     await pinned(page, 'end');
