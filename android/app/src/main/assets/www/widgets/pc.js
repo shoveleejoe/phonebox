@@ -723,7 +723,7 @@ const dcOpen = (tab) => {
   const target = pinned && hasDc(document.querySelector('#pinPane > .page')) ? pinned : pages[sections.findIndex(hasDc)];
   if (!target) { toast(t('w.discord.addWidget'), 'err'); return; }
   dcWant = { tab, page: target };
-  if (target !== pinned) gotoPageRef(pages.indexOf(target) + 1);
+  gotoPageRef(target);
 };
 /** The tab the bar asked this widget to open, taken once: only on the page the request was for, and only once it shows. */
 const dcTake = (page, shown) => {

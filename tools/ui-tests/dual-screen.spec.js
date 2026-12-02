@@ -827,11 +827,85 @@ test.describe('a screen pinned to a page', () => {
     expect(await M(page, (m) => m.navQueue.length)).toBe(0);
     await page.waitForTimeout(400);
     expect(await shownIds(page)).toEqual(['p2']);
-    // numbers count the pager's pages: 3 is P4
-    expect(await M(page, (m) => m.gotoPageRef(3))).toBe(2);
-    await expect.poll(() => shownIds(page)).toEqual(['p4']);
     await M(page, (m) => m.gotoPageRef('p1'));
     await expect.poll(() => shownIds(page)).toEqual(['p1']);
+  });
+
+  // the computer cannot know the phone is spanned: a page number counts every enabled page, in the settings' order
+  test('pin: a page number means the same page folded or not; the pinned one\'s number moves nothing', async ({ page }) => {
+    await pinned(page, 'end', { display: { minDwellSec: 0, touchGraceSec: 0 } });
+    await hingeTo(page, VHINGE);
+    await go(page, 1);
+    expect(await M(page, (m) => m.gotoPageRef('4'))).toBe(2);
+    await expect.poll(() => shownIds(page)).toEqual(['p4']);
+    expect(await M(page, (m) => m.gotoPageRef('3'))).toBe(await M(page, (m) => m.PINNED_REF));
+    expect(await M(page, (m) => m.gotoPageRef(3))).toBe(await M(page, (m) => m.PINNED_REF));
+    await page.waitForTimeout(300);
+    expect(await shownIds(page)).toEqual(['p4']);
+    await M(page, (m) => m.gotoPageRef(5));
+    await expect.poll(() => shownIds(page)).toEqual(['p5']);
+    // a rule or /api/goto with a number goes through the queue the same way
+    await M(page, (m) => m.requestPage({ page: '2', countdown: 0 }));
+    await expect.poll(() => shownIds(page)).toEqual(['p2']);
+    await M(page, (m) => m.requestPage({ page: 3, countdown: 0 }));
+    expect(await M(page, (m) => m.navQueue.length)).toBe(0);
+    await page.waitForTimeout(400);
+    expect(await shownIds(page)).toEqual(['p2']);
+  });
+
+  test('pin: the page buttons widget still goes to the page it names', async ({ page }) => {
+    const buttons = { id: 'p1', title: 'P1', enabled: true, widgets: [{ id: 'pb', type: 'pagebuttons', x: 0, y: 0, w: 6, h: 3, options: {} }] };
+    await pinned(page, 'end', { pages: [buttons, ...FIVE.slice(1)] });
+    await hingeTo(page, VHINGE);
+    await page.locator('.pgb-b', { hasText: 'P4' }).dispatchEvent('click');
+    await expect.poll(() => shownIds(page)).toEqual(['p4']);
+  });
+
+  // spanning or unspanning with a pin moves the pages after the pinned one: what the queue and a rule's hold stored
+  // must still name the same pages
+  const quick = { minDwellSec: 0, touchGraceSec: 0 };
+  const holdIds = (page) => M(page, (m) => {
+    const id = (i) => (i === m.PINNED_REF ? m.pinned && m.pinned.id : m.pages[i] && m.pages[i].id);
+    return m.ruleHold && [id(m.ruleHold.page), id(m.ruleHold.from)];
+  });
+
+  test('pin: a rule holding a page after the pinned one keeps it across spanning, and its end goes back to the right page', async ({ page }) => {
+    await pinned(page, 'end', { display: quick });
+    await go(page, 3);
+    await M(page, (m) => m.requestPage({ page: 'p5', rule: 'r1', name: 'R1', hold: true, priority: 5, countdown: 0 }));
+    await expect.poll(() => holdIds(page)).toEqual(['p5', 'p4']);
+    await hingeTo(page, VHINGE);
+    await expect(page.locator('body')).toHaveClass(/\bdual-pin\b/);
+    expect(await shownIds(page)).toEqual(['p5']);
+    expect(await holdIds(page)).toEqual(['p5', 'p4']);
+    await M(page, (m) => m.requestBack('r1'));
+    await expect.poll(() => shownIds(page)).toEqual(['p4']);
+    expect(await M(page, (m) => m.ruleHold)).toBeNull();
+  });
+
+  test('pin: a rule holding the page that gets pinned still holds it there, and its end goes back', async ({ page }) => {
+    await pinned(page, 'end', { display: quick });
+    await go(page, 3);
+    await M(page, (m) => m.requestPage({ page: 'p3', rule: 'r1', name: 'R1', hold: true, priority: 5, countdown: 0 }));
+    await expect.poll(() => holdIds(page)).toEqual(['p3', 'p4']);
+    await hingeTo(page, VHINGE);
+    expect(await holdIds(page)).toEqual(['p3', 'p4']);
+    // the pinned page shows, so the hold still counts: no idle return or rotation takes over
+    expect(await M(page, (m) => m.ruleHold.page === m.PINNED_REF)).toBe(true);
+    await hingeTo(page, null);
+    expect(await holdIds(page)).toEqual(['p3', 'p4']);
+    await hingeTo(page, VHINGE);
+    await M(page, (m) => m.requestBack('r1'));
+    await expect.poll(() => shownIds(page)).toEqual(['p4']);
+  });
+
+  test('pin: a switch queued before spanning lands on the page it named', async ({ page }) => {
+    await pinned(page, 'end', { display: quick });
+    await M(page, (m) => m.requestPage({ page: 'p4', name: 'Go', countdown: 3 }));
+    await expect(page.locator('#navCard')).toHaveClass(/\bon\b/);
+    await hingeTo(page, VHINGE);
+    await expect(page.locator('#nvLine')).toContainText('P4');
+    await expect.poll(() => shownIds(page), { timeout: 8000 }).toEqual(['p4']);
   });
 
   test('pin: with the home page pinned, the idle return goes to the pager\'s first page', async ({ page }) => {

@@ -1940,7 +1940,9 @@ export const WIDGET_ICONS = { camera: '📹', dictate: '🎙️', spectrum: '�
 
 // ================================================================= pages
 export const pager = $('pager');
-export let pages = [];       // enabled pages
+export let pages = [];       // enabled pages (spanned with a pin, all but the pinned one: the pager's pages)
+/** Every enabled page in the settings' order, the pinned one included: what a page number from the computer counts. */
+let enabledPages = [];
 export let mounted = [];     // { pi, def, inst, ctx, dirty }
 export let layoutKey = '';
 export let curPage = 0;
@@ -2027,8 +2029,9 @@ export function visiblePages() {
 }
 /** Whether this page object is on either screen: the pinned page always is. */
 export const pageShown = (page) => (!!pinned && page === pinned) || visiblePages().some((i) => pages[i] === page);
-/** Whether pager index i is on either screen: "the current page" for a rule, a dot, a tile or the idle return. */
-const onScreen = (i) => visiblePages().includes(i);
+/** Whether pager index i is on either screen: "the current page" for a rule, a dot, a tile or the idle return. The
+ *  pinned page (PINNED_REF, as a queued switch or a rule's hold can name it) always is. */
+const onScreen = (i) => (i === PINNED_REF ? !!pinned : visiblePages().includes(i));
 /** How far one turn moves: one page, or with stacked screens a spread of two. */
 export const pagesPerTurn = () => (span() === 'h' ? 2 : 1);
 
@@ -2099,6 +2102,26 @@ function mountPage(p, pi, viewport, designed) {
   return sec;
 }
 
+/** Before the pinned page joins or leaves the pager (which shifts the pages after it): notes the page each stored pager
+ *  index names (a rule's hold, the queued switches) and returns what puts them back as the new indices. The pinned page
+ *  is PINNED_REF; a page that is gone keeps its old index, as it does on any other change of the page list. */
+function holdAndQueueIds() {
+  const idOf = (i) => (i === PINNED_REF ? pinned && pinned.id : pages[i] && pages[i].id);
+  const slots = [];
+  const note = (o, k) => { if (o && typeof o[k] === 'number') slots.push([o, k, idOf(o[k])]); };
+  note(ruleHold, 'page');
+  note(ruleHold, 'from');
+  for (const r of navQueue) note(r, 'page');
+  return () => {
+    for (const [o, k, id] of slots) {
+      if (id == null) continue;
+      if (pinned && pinned.id === id) { o[k] = PINNED_REF; continue; }
+      const n = pages.findIndex((p) => p.id === id);
+      if (n >= 0) o[k] = n;
+    }
+  };
+}
+
 export function buildLayout() {
   const enabled = (cfg.pages || []).filter((p) => p.enabled !== false && Array.isArray(p.widgets));
   const next = enabled.length ? enabled : FALLBACK_PAGES;
@@ -2122,8 +2145,13 @@ export function buildLayout() {
   const going = !!goingTo && Date.now() < goingTo.until;
   const prevId = pages[going ? goingTo.page : curPage]?.id;
   // the pinned page leaves the pager: the others keep their order, and it comes back in its place without the pin
+  const repin = (pinned && pinned.id) !== (pin && pin.id);
+  const remap = repin ? holdAndQueueIds() : null;
   pinned = pin;
+  enabledPages = next;
   pages = pin ? next.filter((p) => p !== pin) : next;
+  // that moves the pages after it: a rule's hold and the queued switches keep naming the same pages
+  if (remap) remap();
   for (const m of mounted) { try { m.inst.destroy?.(); } catch (_) {} }
   mounted = [];
   closeSheet();
@@ -2546,8 +2574,10 @@ function moveTo(i, land, instant) {
   snapTimer = setTimeout(() => (pager.style.scrollSnapType = ''), 120);
 }
 
+/** Brings a page into view: a page number from 1 (counting every enabled page), an id or a title, or a page object (the
+ *  panel's own widgets, which list the pager's pages). */
 export function gotoPageRef(ref) {
-  const n = resolvePage(ref);
+  const n = ref && typeof ref === 'object' ? (ref === pinned ? PINNED_REF : pages.indexOf(ref)) : resolvePage(ref);
   // the pinned page already shows on its own screen: like a visible page, nothing moves
   if (n === PINNED_REF) { lastTouch = Date.now(); return n; }
   if (n < 0) return -1;
@@ -2587,14 +2617,20 @@ export function gotoProcesses(sortTarget = 'cpu') {
   if (idx === -1) idx = resolvePage('processes');
   // a processes list on the pinned screen already shows: no other page to go to
   if (idx === -1 && !hasProcs(pinned)) idx = pages.findIndex(hasProcs);
-  if (idx >= 0) gotoPageRef(idx + 1);
+  if (idx >= 0) gotoPageRef(pages[idx]);
   if (procsSorter) procsSorter(procsSort);
 }
 
-/** The pager index of a page number (from 1), id or title; PINNED_REF for the pinned page; -1 for no such page. */
+/** The pager index of a page number (from 1), id or title; PINNED_REF for the pinned page; -1 for no such page. A number
+ *  counts every enabled page in the settings' order, so it names the same page whether or not a screen is pinned (the
+ *  computer can't know the phone is spanned); unpinned that is the pager's own order. */
 export const resolvePage = (ref) => {
   const s = String(ref);
-  if (typeof ref === 'number' || /^\d+$/.test(s)) { const n = +ref - 1; return n >= 0 && n < pages.length ? n : -1; }
+  if (typeof ref === 'number' || /^\d+$/.test(s)) {
+    const p = enabledPages[+ref - 1];
+    if (!p) return -1;
+    return p === pinned ? PINNED_REF : pages.indexOf(p);
+  }
   const named = (p) => p.id === ref || p.title.toLowerCase() === s.toLowerCase();
   const n = pages.findIndex(named);
   if (n >= 0) return n;
@@ -2617,12 +2653,12 @@ let navTimer = 0;
 let lastAutoSwitch = 0;
 let lastNav = 0;              // last automatic switch (for the idle timer)
 const dsp = () => cfg.display || {};
-const pageLabel = (i) => { const p = pages[i]; return p ? `${p.icon || ''} ${p.title}`.trim() : ''; };
+const pageLabel = (i) => { const p = i === PINNED_REF ? pinned : pages[i]; return p ? `${p.icon || ''} ${p.title}`.trim() : ''; };
 
 export function requestPage(d) {
   if (PREVIEW) return;
   const page = resolvePage(d.page);
-  if (page < 0) return;
+  if (page < 0) return; // no such page, or PINNED_REF: the pinned page already shows, so the request is dropped here
   const rule = d.rule || null;
   if (rule) {
     // the rule ended and came back before its "back" ran: just stay

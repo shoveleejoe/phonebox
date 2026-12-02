@@ -1821,7 +1821,7 @@ W.pagebuttons = {
           b.type = 'button';
           b.dataset.i = i;
           b.setAttribute('aria-label', `${i + 1} · ${p.title || ''}`);
-          b.onclick = (e) => { e.stopPropagation(); haptic(); gotoPageRef(i + 1); };
+          b.onclick = (e) => { e.stopPropagation(); haptic(); gotoPageRef(p); };
           return b;
         }));
       }
