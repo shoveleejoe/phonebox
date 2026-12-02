@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.View
 import androidx.core.util.Consumer
 import androidx.window.layout.FoldingFeature
@@ -34,27 +35,48 @@ class HingeWatcher(private val activity: Activity, private val onChange: (CssHin
     // the display mask has no callback of its own, so layout (and later moves or resizes that raise no
     // configuration change) is what re-asks. refresh() drops repeats.
     private val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> refresh() }
-    private val consumer = Consumer<WindowLayoutInfo> { info -> onLayoutInfo(info) }
+    private val consumer = Consumer<WindowLayoutInfo> { info -> guarded { onLayoutInfo(info) } }
+    // Set once anything here has thrown: this runs on every phone, and a vendor's WindowManager extension that
+    // misbehaves must not crash an ordinary phone for a feature it doesn't use. The watcher then stays quiet, hingeless.
+    private var broken = false
 
-    fun start() {
-        if (adapter != null) return
+    fun start() = guarded {
+        if (adapter != null) return@guarded
         val a = WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(activity))
         adapter = a
         watchedContent = activity.findViewById<View>(android.R.id.content)?.also { it.addOnLayoutChangeListener(layoutListener) }
         a.addWindowLayoutInfoListener(activity, uiExecutor, consumer)
         // the display mask needs no callback, so a Duo that WindowManager never reports still gets a first answer
-        refresh()
+        compute()
     }
 
     fun stop() {
-        adapter?.removeWindowLayoutInfoListener(consumer)
+        try { adapter?.removeWindowLayoutInfoListener(consumer) } catch (_: Throwable) {}
         adapter = null
         watchedContent?.removeOnLayoutChangeListener(layoutListener)
         watchedContent = null
     }
 
     /** Recomputes from the current geometry; call after anything that can move the panel (rotation, spanning). */
-    fun refresh() {
+    fun refresh() = guarded { compute() }
+
+    /** Runs [block] unless the watcher already failed; a throw stops it for good and leaves no hinge. */
+    private inline fun guarded(block: () -> Unit) {
+        if (broken) return
+        try {
+            block()
+        } catch (e: Throwable) {
+            broken = true
+            Log.w("PhoneBox", "hinge watcher stopped: $e")
+            stop()
+            if (last != null) {
+                last = null
+                try { onChange(null) } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    private fun compute() {
         val content = activity.findViewById<View>(android.R.id.content)
         val web = content?.let {
             val at = IntArray(2)
@@ -63,7 +85,7 @@ class HingeWatcher(private val activity: Activity, private val onChange: (CssHin
         }
         val css = if (web == null) null else {
             val wm = windowManagerBounds?.let { toScreen(it) }
-            Hinge.pick(wm, displayMask())?.let { (box, source) ->
+            Hinge.pick(wm) { displayMask() }?.let { (box, source) ->
                 Hinge.toCss(box, web, activity.resources.displayMetrics.density, source)
             }
         }
@@ -81,7 +103,7 @@ class HingeWatcher(private val activity: Activity, private val onChange: (CssHin
             // Task 3's "ever seen a hinge" memory: a Duo that is folded or not spanned right now still counts
             activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(EVER_HINGED, true).apply()
         }
-        refresh()
+        compute()
     }
 
     /** FoldingFeature bounds are relative to the window; the panel's geometry is in screen pixels. */

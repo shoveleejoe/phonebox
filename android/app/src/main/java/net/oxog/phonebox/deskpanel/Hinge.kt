@@ -29,29 +29,39 @@ data class CssHinge(
 
 object Hinge {
     /**
-     * Null unless the hinge lies fully inside [web] and has area: a window confined to one screen
-     * has no hinge to avoid, and a zero-size fold is not a hinge.
+     * Null unless the hinge lies inside [web] across the split and has area: a window confined to one screen
+     * has no hinge to avoid, and a zero-size fold is not a hinge. Along the fold it is cut to [web], since any inset
+     * on the spanned window (a status or nav bar, a pre-R layout without fullscreen flags) makes the panel shorter
+     * or narrower than the screen-long fold without changing where the screens meet.
      */
     fun toCss(hinge: IntBox, web: IntBox, density: Float, source: String): CssHinge? {
         if (hinge.width <= 0 || hinge.height <= 0) return null
-        val inside = hinge.left >= web.left && hinge.top >= web.top &&
-            hinge.right <= web.right && hinge.bottom <= web.bottom
-        if (!inside) return null
+        val vertical = hinge.height > hinge.width
+        val box = if (vertical) {
+            if (hinge.left < web.left || hinge.right > web.right) return null
+            IntBox(hinge.left, maxOf(hinge.top, web.top), hinge.right, minOf(hinge.bottom, web.bottom))
+        } else {
+            if (hinge.top < web.top || hinge.bottom > web.bottom) return null
+            IntBox(maxOf(hinge.left, web.left), hinge.top, minOf(hinge.right, web.right), hinge.bottom)
+        }
+        if (box.width <= 0 || box.height <= 0) return null
         val d = density.toDouble()
         return CssHinge(
-            x = (hinge.left - web.left) / d,
-            y = (hinge.top - web.top) / d,
-            w = hinge.width / d,
-            h = hinge.height / d,
-            vertical = hinge.height > hinge.width,
+            x = (box.left - web.left) / d,
+            y = (box.top - web.top) / d,
+            w = box.width / d,
+            h = box.height / d,
+            vertical = vertical,
             source = source,
         )
     }
 
-    /** WindowManager first (Jetpack's view of the fold), the display mask as the fallback. */
-    fun pick(windowManager: IntBox?, displayMask: IntBox?): Pair<IntBox, String>? = when {
-        windowManager != null -> windowManager to "WindowManager"
-        displayMask != null -> displayMask to "DisplayMask"
-        else -> null
+    /**
+     * WindowManager first (Jetpack's view of the fold), the display mask as the fallback. The mask is read by
+     * reflection, so it is only asked when WindowManager reports nothing (spec: the fallback, not a second opinion).
+     */
+    fun pick(windowManager: IntBox?, displayMask: () -> IntBox?): Pair<IntBox, String>? {
+        if (windowManager != null) return windowManager to "WindowManager"
+        return displayMask()?.let { it to "DisplayMask" }
     }
 }
