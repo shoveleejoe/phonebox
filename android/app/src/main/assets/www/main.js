@@ -1964,16 +1964,21 @@ function computeDual() {
   b.toggle('dual-v', dual?.axis === 'v');
   b.toggle('dual-h', dual?.axis === 'h');
   const root = document.documentElement.style;
-  if (!dual) { for (const k of ['--pb-pane-w', '--pb-pane-h', '--pb-hinge']) root.removeProperty(k); return; }
+  const MAIN = ['--pb-main-x', '--pb-main-y', '--pb-main-w', '--pb-main-h'];
+  if (!dual) { for (const k of ['--pb-pane-w', '--pb-pane-h', '--pb-hinge', ...MAIN]) root.removeProperty(k); return; }
   root.setProperty('--pb-pane-w', `${dual.panes[0].w}px`);
   root.setProperty('--pb-pane-h', `${dual.panes[0].h}px`);
   root.setProperty('--pb-hinge', `${dual.axis === 'v' ? dual.hinge.w : dual.hinge.h}px`);
+  // the screen the overlays (prompts, toasts, the night clock, the dots) go on, so none of them straddles the hinge
+  const m = dual.panes[dual.main];
+  [m.x, m.y, m.w, m.h].forEach((v, i) => root.setProperty(MAIN[i], `${v}px`));
 }
 
 /** Spanning, unspanning or the setting changed: a new layout when the panes changed, and the pager back on its page. */
 export function applyDual() {
   const before = JSON.stringify(dual);
   buildLayout();
+  applyPageBar(); // spanned, the page bar shows as dots
   // a hinge of another width moves the page pitch without changing the layout
   if (JSON.stringify(dual) !== before) goPage(curPage, true);
 }
@@ -2905,7 +2910,15 @@ export function openOverview() {
     b.addEventListener('click', (e) => { e.stopPropagation(); switchPc(pc); });
     return b;
   }) : []));
-  $('ovGrid').style.setProperty('--n', Math.min(4, Math.ceil(Math.sqrt(pages.length * 1.6))));
+  let n = Math.min(4, Math.ceil(Math.sqrt(pages.length * 1.6)));
+  // Spanned, the grid leaves the hinge as its middle gap (style.css): that needs an even number of columns side by
+  // side, or of rows stacked, and the stacked rows are shared out so both screens get tiles.
+  let rows = 0;
+  if (dual?.axis === 'v') n += n % 2;
+  if (dual?.axis === 'h') { rows = Math.ceil(pages.length / n); rows += rows % 2; n = Math.max(1, Math.ceil(pages.length / rows)); }
+  $('ovGrid').style.setProperty('--n', n);
+  if (rows) $('ovGrid').style.setProperty('--ov-rows', rows);
+  else $('ovGrid').style.removeProperty('--ov-rows');
   ov.hidden = false;
 }
 window.openOverview = openOverview;
@@ -2931,8 +2944,9 @@ $('ovConn').addEventListener('click', (e) => { e.stopPropagation(); haptic(); cl
 
 let dotsHoldTimer = 0, dotsHoldStart = null, heldDots = false;
 // ---- the page bar: the dots shown as buttons with each page's icon and name (Settings › Display › Page navigation)
-/** dots (default), auto (a bar while the dots are being used), bar (always, with its own space) or hidden (none). */
-export const pageBarMode = () => (['auto', 'bar', 'hidden'].includes(cfg.display?.pageBar) ? cfg.display.pageBar : 'dots');
+/** dots (default), auto (a bar while the dots are being used), bar (always, with its own space) or hidden (none).
+ *  Spanned across two screens it is always dots: a docked bar's strip does not map onto two panes (spec §7). */
+export const pageBarMode = () => (!dual && ['auto', 'bar', 'hidden'].includes(cfg.display?.pageBar) ? cfg.display.pageBar : 'dots');
 const pageBarSide = () => (['left', 'right'].includes(cfg.display?.pageBarSide) ? cfg.display.pageBarSide : 'bottom');
 let pageBarKey = '', pageBarTimer = 0, pageBarOpen = false;
 /** In "auto" mode, opens the bar and closes it again 5 s after the last touch on it. */

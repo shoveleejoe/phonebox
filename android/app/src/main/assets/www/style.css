@@ -2257,3 +2257,62 @@ body.controls-top .ap-foot { order: -1; margin-bottom: 4px; }
 .pt-note { margin: auto; font-size: 12px; color: var(--muted); text-align: center; padding: 0 8px; }
 .pt-est { font-size: 10px; color: var(--muted); opacity: .85; text-align: center; }
 .pt-note[hidden], .pt-est[hidden], .pt-next[hidden], .pt-list[hidden] { display: none; }
+
+/* ---------- spanned across two screens: overlays and chrome (Surface Duo, see dual.js) ----------
+   main.js sets --pb-main-x/-y/-w/-h to the main screen's box (the right one in a book, the top one stacked). Centred
+   cards and pills are placed and sized inside it, so none straddles the hinge; full-screen layers still cover the
+   whole window but pad their content onto it. Here, after the controls-top rules, so the spanned ones win the ties. */
+body.dual {
+  --pb-main-r: calc(100vw - var(--pb-main-x) - var(--pb-main-w)); /* the main screen's distance from the right edge */
+  --pb-main-b: calc(100vh - var(--pb-main-y) - var(--pb-main-h)); /* and from the bottom */
+  --pb-main-cx: calc(var(--pb-main-x) + var(--pb-main-w) / 2);
+}
+body.dual #dots, body.dual #ptitle, body.dual #navCard, body.dual #navChip, body.dual .toast, body.dual .battery-reminder { left: var(--pb-main-cx); }
+body.dual #dots { bottom: var(--pb-main-b); max-width: calc(var(--pb-main-w) - 16px); }
+body.dual #dots .dot { width: clamp(10px, calc((var(--pb-main-w) - 96px) / var(--n, 8)), 24px); }
+body.dual.controls-top #dots { top: var(--pb-main-y); bottom: auto; }
+body.dual #ptitle { top: calc(var(--pb-main-y) + 10px); max-width: calc(var(--pb-main-w) - 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.dual.controls-top #ptitle { top: calc(var(--pb-main-y) + 34px); }
+body.dual #navCard { bottom: calc(var(--pb-main-b) + 22px); max-width: min(760px, calc(var(--pb-main-w) * .94)); }
+body.dual #navChip { top: calc(var(--pb-main-y) + 8px); max-width: calc(var(--pb-main-w) * .86); }
+body.dual .toast { bottom: calc(var(--pb-main-b) + 24px); max-width: calc(var(--pb-main-w) * .8); }
+body.dual .toast.open { max-width: min(calc(var(--pb-main-w) * .92), 460px); }
+body.dual .battery-reminder { top: calc(var(--pb-main-y) + 56px); max-width: calc(var(--pb-main-w) - 24px); }
+body.dual.controls-top .battery-reminder { top: calc(var(--pb-main-y) + 84px); }
+body.dual #offline { top: calc(var(--pb-main-y) + 8px); right: calc(var(--pb-main-r) + var(--pad-r)); }
+body.dual #wake { top: calc(var(--pb-main-y) + 38px); right: calc(var(--pb-main-r) + var(--pad-r)); }
+body.dual .p-sheet {
+  top: calc(var(--pb-main-y) + 10px); right: calc(var(--pb-main-r) + var(--pad-r));
+  bottom: calc(var(--pb-main-b) + 18px); left: calc(var(--pb-main-x) + var(--pad-l));
+}
+/* the outdated-WebView notice is styled inline */
+body.dual #webviewWarn {
+  top: calc(var(--pb-main-y) + 8px) !important; right: calc(var(--pb-main-r) + 8px) !important; left: calc(var(--pb-main-x) + 8px) !important;
+}
+/* modal layers keep dimming both screens (a tap on either must not reach the panel) and pad their card onto the main one */
+body.dual #approval {
+  padding: calc(var(--pb-main-y) + 14px) calc(var(--pb-main-r) + var(--pad-r)) calc(var(--pb-main-b) + 14px) calc(var(--pb-main-x) + var(--pad-l));
+}
+body.dual .session-backdrop, body.dual .note-edit {
+  padding: calc(var(--pb-main-y) + 16px) calc(var(--pb-main-r) + 16px) calc(var(--pb-main-b) + 16px) calc(var(--pb-main-x) + 16px);
+}
+body.dual .session-panel { max-height: calc(var(--pb-main-h) - 32px); }
+body.dual .note-card { width: min(calc(var(--pb-main-w) * .92), 560px); }
+/* the night screen, the page-pause icon and the flashlight layer: black (or white) everywhere, content on the main screen */
+body.dual #night, body.dual #pagePauseOverlay { padding: var(--pb-main-y) var(--pb-main-r) var(--pb-main-b) var(--pb-main-x); }
+body.dual #torch { padding: var(--pb-main-y) var(--pb-main-r) calc(var(--pb-main-b) + 8vmin) var(--pb-main-x); }
+/* sized to the main screen rather than the window: a 12-hour clock ("12:34 PM", about 4 em) plus the burn-in drift
+   (up to 4vmin either way) still fits across it */
+body.dual #nClock { font-size: min(calc(var(--pb-main-h) * .34), calc(var(--pb-main-w) * .2)); }
+/* The overview leaves the hinge as a gutter: openOverview gives the grid an even number of columns (book) or rows
+   (stacked), every gap as wide as the hinge and the same margin on both outer edges, so the middle gap lands on the
+   hinge (the two screens are the same size). */
+body.dual-v #overview { padding-left: 14px; padding-right: 14px; }
+body.dual-v #ovGrid { column-gap: var(--pb-hinge); }
+body.dual-v .ov-head { margin-left: max(0px, calc(var(--pb-main-x) - 14px)); margin-right: max(0px, calc(var(--pb-main-r) - 14px)); }
+/* stacked: the heading moves into a top margin that the bottom margin mirrors, on one line */
+body.dual-h #overview { padding: 48px 14px; }
+body.dual-h .ov-head { position: absolute; top: 12px; left: 14px; right: 14px; }
+body.dual-h .ov-head > span:first-child, body.dual-h .ov-head .ov-pc { flex: none; white-space: nowrap; }
+body.dual-h .ov-head small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.dual-h #ovGrid { grid-template-rows: repeat(var(--ov-rows, 2), minmax(0, 1fr)); row-gap: var(--pb-hinge); }

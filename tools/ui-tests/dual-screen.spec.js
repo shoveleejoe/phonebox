@@ -492,3 +492,133 @@ test.describe('the visible page while spanned', () => {
     for (const id of ['p2', 'p4', 'p5']) expect(seen).toContain(id);
   });
 });
+
+// ---------------------------------------------------------------- overlays and chrome while spanned
+test.describe('overlays while spanned', () => {
+  // The main pane: the right screen in a book, the top screen stacked (spec §7). Overlays sit inside it.
+  const AXES = [
+    { name: 'book', size: BOOK, hinge: VHINGE, main: { x: 546, y: 0, w: 514, h: 686 }, strip: { x: 514, y: 0, w: 32, h: 686 } },
+    { name: 'laptop', size: LAPTOP, hinge: HHINGE, main: { x: 0, y: 0, w: 686, h: 514 }, strip: { x: 0, y: 514, w: 686, h: 32 } },
+  ];
+  const M = (page, fn, arg) => page.evaluate(async ([src, arg]) => {
+    const m = await import('/panel/main.js');
+    return new Function('m', 'arg', `return (${src})(m, arg);`)(m, arg);
+  }, [fn.toString(), arg]);
+  const box = (page, sel) => page.locator(sel).first().evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  });
+  // tol: how far pixel shift may move the whole panel (0 with it off, the default)
+  const expectInMain = (b, main, what, tol = 0) => {
+    const ok = b.left >= main.x - tol && b.right <= main.x + main.w + tol && b.top >= main.y - tol && b.bottom <= main.y + main.h + tol;
+    expect(ok, `${what} at x ${b.left}–${b.right}, y ${b.top}–${b.bottom}`).toBe(true);
+  };
+  const crosses = (b, s) => b.left < s.x + s.w && b.right > s.x && b.top < s.y + s.h && b.bottom > s.y;
+  // overlays slide in with a transition: settle them so the boxes are their resting place
+  const noMotion = (page) => page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  const spanned = async (page, a, opts = {}) => {
+    await openPanel(page, { size: a.size, ...opts });
+    await hingeTo(page, a.hinge);
+    await expect(page.locator('body')).toHaveClass(new RegExp(`\\bdual-${a.hinge.orientation === 'vertical' ? 'v' : 'h'}\\b`));
+    await noMotion(page);
+  };
+
+  for (const a of AXES) {
+    test(`overlay: ${a.name} sets the main pane's box, and unspanning removes it`, async ({ page }) => {
+      await spanned(page, a);
+      const vars = () => page.evaluate(() => ['x', 'y', 'w', 'h'].map((k) => document.documentElement.style.getPropertyValue(`--pb-main-${k}`)));
+      expect(await vars()).toEqual([a.main.x, a.main.y, a.main.w, a.main.h].map((v) => `${v}px`));
+      await hingeTo(page, null);
+      await expect(page.locator('body')).not.toHaveClass(/\bdual\b/);
+      expect(await vars()).toEqual(['', '', '', '']);
+    });
+
+    test(`overlay: ${a.name} keeps the approval card, a toast and the dots in the main pane`, async ({ page }) => {
+      await spanned(page, a);
+      expectInMain(await box(page, '#dots'), a.main, '#dots');
+      await M(page, (m) => m.toast('x'));
+      await expect(page.locator('#toast')).toHaveClass(/\bon\b/);
+      expectInMain(await box(page, '#toast'), a.main, 'toast');
+      await page.evaluate(() => window.PhoneBoxDemo.ask({ kind: 'question', tool: 'Claude has a question', detail: 'A?', project: 'shop' }));
+      await expect(page.locator('#approval')).toBeVisible();
+      expectInMain(await box(page, '#approval .ap-card'), a.main, 'approval card');
+      // the dimmer behind the card still covers both screens: the prompt is modal
+      expect(await box(page, '#approval')).toEqual({ left: 0, top: 0, right: a.size.width, bottom: a.size.height });
+    });
+
+    for (const hour12 of [false, true]) test(`overlay: ${a.name} centres the ${hour12 ? '12' : '24'}-hour night clock in the main pane, over a night screen that covers the window`, async ({ page }) => {
+      await spanned(page, a, { display: { hour12 } });
+      await M(page, (m) => m.setAod(true));
+      await expect(page.locator('body')).toHaveClass(/(^|\s)night($|\s)/);
+      expect(await box(page, '#night')).toEqual({ left: 0, top: 0, right: a.size.width, bottom: a.size.height });
+      // the clock is written once a second: wait for the format asked for ("12:04 pm" is the wide one)
+      await expect(page.locator('#nClock')).toHaveText(hour12 ? /^\d+:\d\d \S+$/ : /^\d\d:\d\d$/);
+      for (const sel of ['#nClock', '#nDate']) expectInMain(await box(page, sel), a.main, sel);
+      const c = await box(page, '#nClock');
+      expect(Math.abs((c.left + c.right) / 2 - (a.main.x + a.main.w / 2))).toBeLessThanOrEqual(1);
+    });
+
+    test(`overlay: ${a.name} keeps the drifting night clock in the main pane with pixel shift on`, async ({ page }) => {
+      // the wider 12-hour clock, so the drift has the least room
+      await spanned(page, a, { display: { pixelShift: true, hour12: true } });
+      await M(page, (m) => m.setAod(true));
+      await expect(page.locator('body')).toHaveClass(/\bshifted\b/);
+      await expect(page.locator('#nClock')).toHaveText(/^\d+:\d\d \S+$/);
+      // the furthest the night clock drifts (NIGHT_SHIFT in main.js), in each corner
+      for (const [x, y] of [[4, 4], [-4, -4], [4, -4], [-4, 4]]) {
+        await page.evaluate(([x, y]) => {
+          document.documentElement.style.setProperty('--night-x', `${x}vmin`);
+          document.documentElement.style.setProperty('--night-y', `${y}vmin`);
+        }, [x, y]);
+        for (const sel of ['#nClock', '#nDate']) expectInMain(await box(page, sel), a.main, `${sel} drifted ${x},${y}`, 2);
+      }
+    });
+
+    for (const count of [5, 3, 1]) {
+      test(`overlay: ${a.name} overview with ${count} page${count > 1 ? 's' : ''}: no tile crosses the hinge`, async ({ page }) => {
+        await spanned(page, a, { pages: FIVE.slice(0, count) });
+        await M(page, (m) => m.openOverview());
+        await expect(page.locator('#overview')).toBeVisible();
+        const tiles = await page.locator('#ovGrid .ov-tile').evaluateAll((els) => els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+        }));
+        expect(tiles.length).toBe(count);
+        tiles.forEach((t, i) => {
+          expect(crosses(t, a.strip), `tile ${i} at x ${t.left}–${t.right}, y ${t.top}–${t.bottom}`).toBe(false);
+          expect(t.left >= 0 && t.top >= 0 && t.right <= a.size.width && t.bottom <= a.size.height, `tile ${i} on screen`).toBe(true);
+        });
+        // the heading and its buttons sit on the main screen, clear of the tiles
+        const head = await box(page, '.ov-head');
+        expectInMain(head, a.main, '.ov-head');
+        tiles.forEach((t, i) => expect(crosses(t, { x: head.left, y: head.top, w: head.right - head.left, h: head.bottom - head.top }), `tile ${i} under the heading`).toBe(false));
+      });
+    }
+
+    for (const display of [{ pageBar: 'bar' }, { pageBar: 'bar', pageBarSide: 'left' }, { pageBar: 'auto' }]) {
+      test(`overlay: ${a.name} with ${JSON.stringify(display)} shows dots, and every widget stays in its pane`, async ({ page }) => {
+        await spanned(page, a, { display });
+        await expect(page.locator('body')).not.toHaveClass(/\bpagebar-docked\b/);
+        await expect(page.locator('#dots')).not.toHaveClass(/\bpagebar\b/);
+        // in auto, a touch on the dots would open the bar: spanned it stays dots
+        await page.locator('#dots').dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch', isPrimary: true });
+        await expect(page.locator('#dots')).not.toHaveClass(/\bpagebar\b/);
+        expectInMain(await box(page, '#dots'), a.main, '#dots');
+        const panes = a.name === 'book'
+          ? [{ x: 0, y: 0, w: 514, h: 686 }, { x: 546, y: 0, w: 514, h: 686 }]
+          : [{ x: 0, y: 0, w: 686, h: 514 }, { x: 0, y: 546, w: 686, h: 514 }];
+        const boxes = await visibleBoxes(page);
+        expect(boxes.length).toBe(2);
+        for (const b of boxes) {
+          const inPane = panes.some((p) => b.left >= p.x && b.right <= p.x + p.w && b.top >= p.y && b.bottom <= p.y + p.h);
+          expect(inPane, `${b.id} at x ${b.left}–${b.right}, y ${b.top}–${b.bottom}`).toBe(true);
+        }
+        // unspanned, the setting is the page bar again
+        if (display.pageBar === 'bar') {
+          await hingeTo(page, null);
+          await expect(page.locator('body')).toHaveClass(/\bpagebar-docked\b/);
+        }
+      });
+    }
+  }
+});
