@@ -83,9 +83,17 @@ class MainActivity : Activity(), SensorEventListener {
     // Set first in onDestroy: dictation and stream callbacks already queued on the UI thread then skip the destroyed WebView.
     private var destroyed = false
     private val dictation by lazy { Dictation(this) { script -> if (!destroyed) web.evaluateJavascript(script, null) } }
+    /** The Surface Duo's hinge; null for the activity's whole life when the WebView could not start. */
+    private var hingeWatcher: HingeWatcher? = null
     private lateinit var link: AgentLink
     private lateinit var stream: AgentStream
     @Volatile private var resumed = false
+    // The panel's own liveness (WebView running, agent stream open). Unlike `resumed`, which is the torch's lock and
+    // clears with every onPause, this stays true through a pause in multi-window, where the panel is still on screen.
+    @Volatile private var panelLive = false
+    // True while the panel's pause block has run (or nothing has resumed it yet), so a resume never runs twice.
+    private var panelPaused = true
+    private var pausedByStop = false
     @Volatile private var volumeKeysFlipPages = true
     private val sensors by lazy { getSystemService(Context.SENSOR_SERVICE) as SensorManager? }
     private val light = LightRelay()
@@ -461,6 +469,10 @@ class MainActivity : Activity(), SensorEventListener {
         }
         web.setBackgroundColor(0xFF000000.toInt())
         setContentView(web)
+        hingeWatcher = HingeWatcher(this) { hinge -> pushHinge(hinge) }
+        // before the WebView loads, so the first frame already has the right orientation; other phones keep the
+        // manifest's landscape until the panel asks, as they always did
+        if (isDualDevice()) applyOrientation(duoPrefs.getString(LAST_MODE, null) ?: "landscape")
 
         with(web.settings) {
             javaScriptEnabled = true
@@ -592,7 +604,7 @@ class MainActivity : Activity(), SensorEventListener {
                 alpha = 0.7f
             })
         }
-        val reconnect = { stream.stop(); if (resumed) stream.start() }
+        val reconnect = { stream.stop(); if (panelLive) stream.start() }
         AlertDialog.Builder(this)
             .setTitle(context.getString(R.string.conn_title))
             .setView(android.widget.ScrollView(this).apply { addView(body) })
@@ -628,7 +640,7 @@ class MainActivity : Activity(), SensorEventListener {
                 if (isFinishing || isDestroyed) return@runOnUiThread // the pairing is stored; there is no window to show it in
                 if (problem == null) {
                     Toast.makeText(context, context.getString(R.string.pair_done, pairing.pc), Toast.LENGTH_LONG).show()
-                    stream.stop(); if (resumed) stream.start(); if (hasWeb) web.reload()
+                    stream.stop(); if (panelLive) stream.start(); if (hasWeb) web.reload()
                 } else {
                     AlertDialog.Builder(this).setTitle(context.getString(R.string.pair_failed_title)).setMessage(problem.message(context))
                         .setPositiveButton(context.getString(R.string.ok), null).setOnDismissListener { hideSystemUi() }.show().pairingButtons(context)
@@ -794,6 +806,70 @@ class MainActivity : Activity(), SensorEventListener {
         } catch (_: Throwable) {}
     }
 
+    // The hinge is followed from start to stop rather than resume to pause: with the Duo's two resumed apps, ours can
+    // be started and visible while another app holds the resumed state.
+    override fun onStart() {
+        super.onStart()
+        hingeWatcher?.start()
+        // onStop paused the panel that onPause left running beside another app; nothing else resumes it in between
+        if (pausedByStop) {
+            pausedByStop = false
+            if (resumePanel()) stream.start()
+        }
+    }
+
+    override fun onStop() {
+        hingeWatcher?.stop()
+        if (!panelPaused) {
+            pausedByStop = true
+            pausePanel()
+        }
+        super.onStop()
+    }
+
+    /** Pauses the WebView and the stream, once. onPause does it, except in multi-window where onStop does. */
+    private fun pausePanel() {
+        if (panelPaused) return
+        panelPaused = true
+        panelLive = false
+        stream.stop()
+        // WebView.onPause() leaves JavaScript running: tell the panel to stop polling and refreshing while nobody sees it
+        if (hasWeb) {
+            web.evaluateJavascript("window.onAppPause && window.onAppPause(true)", null)
+            web.onPause()
+        }
+    }
+
+    /** Undoes [pausePanel]; false when the panel was not paused. The caller starts the stream. */
+    private fun resumePanel(): Boolean {
+        if (!panelPaused || !hasWeb) return false
+        panelPaused = false
+        panelLive = true
+        web.onResume()
+        web.evaluateJavascript("window.onAppPause && window.onAppPause(false)", null) // the panel catches up at once
+        return true
+    }
+
+    private val duoPrefs by lazy { getSharedPreferences(HingeWatcher.PREFS, Context.MODE_PRIVATE) }
+
+    private fun isDualDevice() = HingeWatcher.hasDisplayMaskFeature(this) || duoPrefs.getBoolean(HingeWatcher.EVER_HINGED, false)
+
+    private fun applyOrientation(mode: String) {
+        val want = DuoOrientation.forMode(mode, isDualDevice(), duoPrefs.getBoolean(DUAL_ON, true))
+        if (requestedOrientation != want) requestedOrientation = want
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Spanning or rotating changes the panel's geometry without recreating the activity (see configChanges)
+        hingeWatcher?.refresh()
+    }
+
+    private fun pushHinge(hinge: CssHinge?) {
+        if (destroyed || !hasWeb) return
+        web.evaluateJavascript("window.onAndroidHinge && window.onAndroidHinge(${hinge?.toJson() ?: "null"})", null)
+    }
+
     override fun onResume() {
         super.onResume()
         ClipboardService.sync(applicationContext) // Phone bridge: starts, stops or reconnects it to match the switch
@@ -806,10 +882,9 @@ class MainActivity : Activity(), SensorEventListener {
         // The agent's wake can reach us here before the lock screen is gone; dismiss it, but only inside a
         // wake the agent started (standbyDismissKeyguard checks), never on a plain resume.
         standbyDismissKeyguard()
-        web.onResume()
-        web.evaluateJavascript("window.onAppPause && window.onAppPause(false)", null) // the panel catches up at once
+        val wake = resumePanel() // false when onPause left the panel running beside another app
         link.searchesAutomatically = true // the automatic Wi-Fi search runs from here only, while the panel is on screen
-        stream.start()
+        if (wake) stream.start()
         // the phone's own music for the Now playing widget: told about every change while the panel is on screen, and
         // handed what is playing now (the page also asks once when it starts)
         PhoneMediaMonitor.onChange = { json -> pushPhoneMedia(json) }
@@ -844,18 +919,15 @@ class MainActivity : Activity(), SensorEventListener {
         dictation.cancel(0) // the microphone is never left open behind another app or a dark screen
         sensors?.unregisterListener(this)
         sensorHandler.removeCallbacks(lightFlush)
-        stream.stop()
-        // WebView.onPause() leaves JavaScript running: tell the panel to stop polling and refreshing while nobody sees it
-        if (hasWeb) {
-            web.evaluateJavascript("window.onAppPause && window.onAppPause(true)", null)
-            web.onPause()
-        }
+        // Next to another app (Surface Duo, split screen) the panel stays on screen, so it keeps running; onStop pauses it then.
+        if (!(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode)) pausePanel()
         super.onPause()
     }
 
     override fun onDestroy() {
         destroyed = true
         resumed = false
+        panelLive = false
         PhoneMediaMonitor.onChange = null
         standbyDestroyed = true
         standbyHandler.removeCallbacks(standbyTick)
@@ -1022,6 +1094,10 @@ class MainActivity : Activity(), SensorEventListener {
         /** The song the phone itself plays, as the Now playing widget's media object, or "null" (see [PhoneMediaMonitor]). */
         @JavascriptInterface
         fun phoneMedia(key: String): String = if (ok(key) && phoneMediaOn()) PhoneMediaMonitor.current() else "null"
+
+        /** The hinge as the page's hinge object (see [CssHinge.toJson]), or "null" without one. */
+        @JavascriptInterface
+        fun hinge(key: String): String = if (ok(key)) hingeWatcher?.last?.toJson() ?: "null" else "null"
 
         /** The cover picture of that song as a data URL, or "". */
         @JavascriptInterface
@@ -1247,7 +1323,7 @@ class MainActivity : Activity(), SensorEventListener {
             bridgeFollowsComputer()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                stream.stop(); if (resumed) stream.start(); if (hasWeb) web.reload()
+                stream.stop(); if (panelLive) stream.start(); if (hasWeb) web.reload()
             }
         }
 
@@ -1282,12 +1358,18 @@ class MainActivity : Activity(), SensorEventListener {
         fun setOrientation(key: String, mode: String) {
             if (!ok(key)) return
             runOnUiThread {
-                val want = when (mode) {
-                    "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                    "auto" -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-                    else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                }
-                if (requestedOrientation != want) requestedOrientation = want
+                duoPrefs.edit().putString(LAST_MODE, mode).apply()
+                applyOrientation(mode)
+            }
+        }
+
+        /** The Duo's dual-screen switch: on lets the device's rotation and spanning decide, off keeps the panel's mode. */
+        @JavascriptInterface
+        fun setDualScreen(key: String, on: Boolean) {
+            if (!ok(key)) return
+            runOnUiThread {
+                duoPrefs.edit().putBoolean(DUAL_ON, on).apply()
+                applyOrientation(duoPrefs.getString(LAST_MODE, null) ?: "landscape")
             }
         }
 
@@ -1324,6 +1406,8 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     companion object {
+        private const val DUAL_ON = "dualOn"
+        private const val LAST_MODE = "lastMode"
         private const val ASSET_HOST = "appassets.androidplatform.net"
         private const val PANEL_ORIGIN = "http://$ASSET_HOST"
         private const val STORAGE_MOVED = "storage-moved-to-http"

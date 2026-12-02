@@ -349,6 +349,12 @@ public sealed class DisplayConfig
     public string PageBar { get; set; } = "dots";
     /// <summary>Where the page bar goes: bottom (the top with <see cref="ControlsTop"/>), left or right.</summary>
     public string PageBarSide { get; set; } = "bottom";
+    /// <summary>On a dual-screen phone (Surface Duo): pages (while the panel spans both screens of a device with a hinge, each screen shows its own page) or off (the spanned panel is one wide screen, as before).</summary>
+    public string DualScreen { get; set; } = "pages";
+    /// <summary>On a dual-screen phone: the id of the page kept on one screen while the other screen pages; null = no page is pinned.</summary>
+    public string? DualPin { get; set; }
+    /// <summary>On a dual-screen phone: which screen holds the pinned page, start (left / top) or end (right / bottom).</summary>
+    public string DualPinSide { get; set; } = "end";
     /// <summary>OLED burn-in protection: dim the panel after this many minutes without a touch; 0 = never.</summary>
     public int IdleDimMin { get; set; }
     /// <summary>Screen pinning: Home and Recents stay on the panel.</summary>
@@ -1109,6 +1115,8 @@ public sealed partial class ConfigStore(string path)
         c.Display.WeekStart = c.Display.WeekStart is "auto" or "sunday" ? c.Display.WeekStart : "monday";
         c.Display.PageBar = c.Display.PageBar is "dots" or "auto" or "bar" or "hidden" ? c.Display.PageBar : "dots";
         c.Display.PageBarSide = c.Display.PageBarSide is "bottom" or "left" or "right" ? c.Display.PageBarSide : "bottom";
+        c.Display.DualScreen = c.Display.DualScreen is "pages" or "off" ? c.Display.DualScreen : "pages";
+        c.Display.DualPinSide = c.Display.DualPinSide is "start" or "end" ? c.Display.DualPinSide : "end";
         c.Display.IdleReturnSec = Math.Clamp(c.Display.IdleReturnSec, 0, 3600);
         c.Display.IdleDimMin = Math.Clamp(c.Display.IdleDimMin, 0, 1440);
         c.Display.Wallpaper ??= new();
@@ -1169,6 +1177,7 @@ public sealed partial class ConfigStore(string path)
             : originalPageIds.TryGetValue(id.Trim(), out var trimmed) ? trimmed
             : id.Trim();
         c.Display.HomePage = string.IsNullOrWhiteSpace(c.Display.HomePage) ? null : PageId(c.Display.HomePage).Trim();
+        c.Display.DualPin = string.IsNullOrWhiteSpace(c.Display.DualPin) ? null : PageId(c.Display.DualPin).Trim();
         // rotation keeps only ids that name a page that exists; an unknown-only list is the same as no list
         if (c.Display.RotationPages is { } rotation)
         {

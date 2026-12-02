@@ -1,4 +1,4 @@
-import { API, PANEL_HEADERS, api, curPage, h, pages, t } from '../main.js';
+import { API, PANEL_HEADERS, api, h, pageShown, t } from '../main.js';
 import { W } from '../registry.js';
 
 // ---------------------------------------------------------------- photo frame
@@ -21,7 +21,7 @@ W.photos = {
     const urls = new Set();
 
     // neighbouring pages and a Smart Stack's hidden cards get ticks too: the slideshow runs only while it is showing
-    const visible = () => !document.body.classList.contains('night') && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+    const visible = () => !document.body.classList.contains('night') && pageShown(page) && !box.closest('.stack-item:not(.active)');
     const say = (text) => { note.textContent = text || ''; note.hidden = !text; };
     const clear = () => {
       for (const img of layers) { img.classList.remove('on'); img.removeAttribute('src'); }

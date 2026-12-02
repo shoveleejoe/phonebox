@@ -1,4 +1,4 @@
-import { API, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, evSeq, fmtTime, h, en, haptic, icon, idle, nightOn, pages, toast, store, t, tp, tpv } from '../main.js';
+import { API, PANEL_HEADERS, api, applyState, bridge, buzz, D, dimmed, evSeq, fmtTime, h, en, haptic, icon, idle, nightOn, pages, pinned, toast, store, t, tp, tpv, visiblePages } from '../main.js';
 import { W } from '../registry.js';
 
 let cached = null, at = 0, epoch = 0, pending = null, cachedLevels = false, pendingLevels = false;
@@ -131,7 +131,8 @@ function meter(value, vertical = false) {
 const meterViews = new Set();
 let levelsTimer = 0, levelsDelay = 100, levelsBusy = false; // one request on its way at a time
 // a meter in a Smart Stack card that is not the one shown sits in an inert card: it counts as hidden
-const meterShown = v => !idle() && !nightOn && !dimmed && v.page && pages[curPage]?.id === v.page.id && v.box.isConnected && !v.box.closest('[inert]');
+// a page pinned to one screen while spanned shows all the time, outside the pager's own pages
+const meterShown = v => !idle() && !nightOn && !dimmed && v.page && (pinned?.id === v.page.id || visiblePages().some((i) => pages[i]?.id === v.page.id)) && v.box.isConnected && !v.box.closest('[inert]');
 export const levelsWanted = () => [...meterViews].some(meterShown);
 function kickLevels() { if (!levelsTimer && !levelsBusy && levelsWanted()) levelsTimer = setTimeout(pollLevels, levelsDelay); }
 async function pollLevels() {

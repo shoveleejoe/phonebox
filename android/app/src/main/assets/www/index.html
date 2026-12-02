@@ -11,6 +11,8 @@
 <body>
 <!-- Pages and widgets are built by main.js and widgets/*.js from the layout designed in the agent's settings page. -->
 <div id="pager"></div>
+<!-- spanned across two screens with one pinned to a page (Surface Duo): that page, over its screen -->
+<div id="pinPane" hidden></div>
 
 <nav id="dots"></nav>
 <div id="ptitle"></div>
@@ -18,7 +20,7 @@
 <div id="pagePauseOverlay" aria-hidden="true"></div>
 
 <div id="overview" hidden>
-  <div class="ov-head"><span data-i18n="panel.allPages">All pages</span> <small data-i18n="panel.overviewHint">tap one to jump · volume keys flip pages · long-press a page to come back here</small><span id="ovPcs"></span><button class="ov-pc" id="ovRules" hidden></button><button class="ov-pc" id="ovAod" hidden></button><button class="ov-pc" id="ovBridge" hidden></button><button class="ov-pc" id="ovConn" hidden></button></div>
+  <div class="ov-head"><span data-i18n="panel.allPages">All pages</span> <small data-i18n="panel.overviewHint">tap one to jump · volume keys flip pages · long-press a page to come back here</small><span id="ovPcs"></span><button class="ov-pc" id="ovRules" hidden></button><button class="ov-pc" id="ovAod" hidden></button><button class="ov-pc" id="ovBridge" hidden></button><button class="ov-pc" id="ovConn" hidden></button><small id="ovHinge" hidden></small></div>
   <div id="ovGrid"></div>
 </div>
 
@@ -191,6 +193,7 @@
 <script src="locale-zz-night.js"></script>
 <script src="locale-zz-prayer.js"></script>
 <script src="locale-zz-bambu.js"></script>
+<script src="locale-zz-duo.js"></script>
 <script src="locale-zz-torch.js"></script>
 <script src="locale-zz-changelog.js"></script>
 <script src="i18n.js"></script>

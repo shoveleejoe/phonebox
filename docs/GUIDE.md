@@ -424,6 +424,13 @@ section.
   manually). Lock sync needs the agent to run in the macOS GUI session; [battery care](#rules);
   [AI agent permission prompts](#ai-agent-permission-prompts);
   phones (several at once, each with its own pages and home page); Wi-Fi & Tailscale; updates.
+- **Two-screen devices (Surface Duo)** (in General → Display): while the panel spans both screens of a device with a
+  hinge, each screen shows its own page, side by side when the device is held like a book and stacked when it is held
+  like a laptop. **Pin a screen** keeps one page on one screen (**Pinned screen**: left or top, right or bottom) while
+  you turn through the others on the second one. On a device with a hinge the panel follows the device's rotation
+  instead of the **Orientation** setting, unless **Layout** is set to *One wide screen (off)*. Long-press an empty spot
+  for the page overview: on such a device its header shows a hinge line (which source reports the fold and where it
+  is, or `none` after unspanning), for troubleshooting.
 - **The panel on a monitor:** `http://127.0.0.1:8765/panel/?device=monitor` (any name of letters and digits, up to 32 of them) opens the
   panel in a browser as a device of its own. It shows up under **Phones** once it has loaded, so it can get its own
   pages and home page there, like a phone; without `?device=` the browser shows every page and follows the global

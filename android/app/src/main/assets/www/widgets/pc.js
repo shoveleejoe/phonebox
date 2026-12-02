@@ -1,4 +1,4 @@
-import { $, API, D, curPage, pages, PANEL_HEADERS, PREVIEW, LOCALE, Q_STYLE, agentClock, ago, api, bridge, cfg, cfgVersion, configMark, configReadSince, localWriteStored, loadConfig, noteFrameTouch, color, cssVar, rulesPaused, toggleRulesPause, fillIcon, fmtDur, fmtHM, fmtMem, fmtReset, gotoPageRef, gpuMem, gpusOf, h, en, haptic, icon, openSheet, paceInfo, pad, pairedPcs, quotaProviders, r1, shortDur, shortGpu, store, switchPc, t, tick, toast, transport, emo, labelled, rich, tp, tpv, quotaText } from '../main.js';
+import { $, API, D, pageShown, pages, pinned, PANEL_HEADERS, PREVIEW, LOCALE, Q_STYLE, agentClock, ago, api, bridge, cfg, cfgVersion, configMark, configReadSince, localWriteStored, loadConfig, noteFrameTouch, color, cssVar, rulesPaused, toggleRulesPause, fillIcon, fmtDur, fmtHM, fmtMem, fmtReset, gotoPageRef, gpuMem, gpusOf, h, en, haptic, icon, openSheet, paceInfo, pad, pairedPcs, quotaProviders, r1, shortDur, shortGpu, store, switchPc, t, tick, toast, transport, emo, labelled, rich, tp, tpv, quotaText } from '../main.js';
 import { W } from '../registry.js';
 import { canKillAnywhere, dialEl, every } from './helpers.js';
 
@@ -122,7 +122,7 @@ W.html = {
       }
       if (m.phonebox === 'goto') gotoPageRef(m.page);
       // a touch inside the frame (#1015), at most one a second: only while this widget's page is the one on screen
-      if (m.phonebox === 'touch' && pages[curPage] === page) noteFrameTouch();
+      if (m.phonebox === 'touch' && pageShown(page)) noteFrameTouch();
     };
     window.addEventListener('message', onMsg);
     return {
@@ -176,7 +176,7 @@ W.hadash = {
     // Home Assistant is asked only while the widget is on screen (not on a neighbouring page, a Smart Stack card that
     // isn't showing or with the app in the background); it catches up within a second of showing. A dashboard
     // already open stays loaded, so that going back to the page does not sign in and load it again.
-    const visible = () => box.isConnected && !document.hidden && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+    const visible = () => box.isConnected && !document.hidden && pageShown(page) && !box.closest('.stack-item:not(.active)');
     const check = async () => {
       if (gone) return;
       if (!visible() || Date.now() < due) { timer = setTimeout(check, 1000); return; }
@@ -370,7 +370,7 @@ const dcShareAct = async (action, pid) => {
   } catch (_) { toast(t('panel.pcNoAnswer'), 'err'); } finally { clearTimeout(timer); }
 };
 const dcLive = () => h('span', 'dcf-badge', t('w.discord.live'));
-const dcVisible = (box, page) => box.isConnected && !document.hidden && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+const dcVisible = (box, page) => box.isConnected && !document.hidden && pageShown(page) && !box.closest('.stack-item:not(.active)');
 
 // The Discord widget's "side by side" layout (layout: focus), sized for a tablet or a large widget: on the left the server switcher (with the
 // servers used lately), the channel you are in with who is there, and round call buttons (mic, sound, screen share,
@@ -718,10 +718,12 @@ let dcWant = null;
 const dcOpen = (tab) => {
   // the first page whose own Discord widget is built on this screen: one on a tablet-only row is not built on a phone
   const sections = [...document.querySelectorAll('#pager > .page')];
-  const target = pages[sections.findIndex((sec) => [...sec.querySelectorAll('.w-discord')].some((el) => !el.closest('.stack-item')))];
+  const hasDc = (sec) => !!sec && [...sec.querySelectorAll('.w-discord')].some((el) => !el.closest('.stack-item'));
+  // spanned with a page pinned to one screen, that page already shows: its own Discord widget goes first
+  const target = pinned && hasDc(document.querySelector('#pinPane > .page')) ? pinned : pages[sections.findIndex(hasDc)];
   if (!target) { toast(t('w.discord.addWidget'), 'err'); return; }
   dcWant = { tab, page: target };
-  gotoPageRef(pages.indexOf(target) + 1);
+  gotoPageRef(target);
 };
 /** The tab the bar asked this widget to open, taken once: only on the page the request was for, and only once it shows. */
 const dcTake = (page, shown) => {
@@ -1557,7 +1559,7 @@ W.discord = {
     // In a channel the widget asks every 500 ms so the speaking ring follows the voice (a local request, answered
     // from the agent's memory); otherwise every 2 s as before. Off screen (a neighbouring page, a Smart Stack card
     // that isn't showing, the app in the background) it doesn't ask at all, and catches up within 250 ms of showing.
-    const visible = () => box.isConnected && !document.hidden && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+    const visible = () => box.isConnected && !document.hidden && pageShown(page) && !box.closest('.stack-item:not(.active)');
     let next = 0, asking = false, shown = false;
     const poll = () => {
       const now = visible();
