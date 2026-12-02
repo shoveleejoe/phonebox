@@ -120,6 +120,16 @@ body.dual-v .page:last-child { margin-right: 0; }
 /* Stacked (laptop): each column is the full width and holds two pages, one per screen, with the hinge between them. */
 body.dual-h #pager { display: grid; grid-auto-flow: column; grid-template-rows: var(--pb-pane-h) var(--pb-pane-h); row-gap: var(--pb-hinge); grid-auto-columns: 100vw; }
 body.dual-h .page { height: var(--pb-pane-h); }
+/* One screen pinned to a page (main.js sets --pb-main-* to the other screen and --pb-pin-* to the pinned one): the pinned
+   page sits fixed over its screen, and the pager is a normal one-page pager inside the other screen's box, scrolling
+   sideways whichever way the hinge runs. After the rules above, which it overrides. */
+body.dual-pin #pager {
+  position: fixed; left: var(--pb-main-x); top: var(--pb-main-y); width: var(--pb-main-w); height: var(--pb-main-h);
+  display: flex;
+}
+body.dual-pin #pager > .page { flex: 0 0 var(--pb-main-w); height: var(--pb-main-h); margin-right: 0; }
+#pinPane { position: fixed; left: var(--pb-pin-x); top: var(--pb-pin-y); width: var(--pb-pin-w); height: var(--pb-pin-h); }
+#pinPane > .page { width: 100%; height: 100%; margin: 0; }
 /* Widget coordinates are saved from the left edge in both the panel and the editor. */
 /* The pager scrolls by positive offsets (page i at i × width), so it stays left to right as well. */
 [dir="rtl"] #pager { direction: ltr; }
@@ -2316,3 +2326,5 @@ body.dual-h .ov-head { position: absolute; top: 12px; left: 14px; right: 14px; }
 body.dual-h .ov-head > span:first-child, body.dual-h .ov-head .ov-pc { flex: none; white-space: nowrap; }
 body.dual-h .ov-head small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.dual-h #ovGrid { grid-template-rows: repeat(var(--ov-rows, 2), minmax(0, 1fr)); row-gap: var(--pb-hinge); }
+/* with the top screen pinned the pager is the bottom one: the heading goes in the bottom margin, on that screen */
+body.dual-h.dual-pin-start .ov-head { top: auto; bottom: 12px; }

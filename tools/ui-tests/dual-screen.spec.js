@@ -695,3 +695,265 @@ test.describe('settings and the hinge readout', () => {
     await expect(page.locator('.ov-head')).toContainText('Hinge: DisplayMask');
   });
 });
+
+// ---------------------------------------------------------------- pin one screen to a page (spec §6)
+test.describe('a screen pinned to a page', () => {
+  const M = (page, fn, arg) => page.evaluate(async ([src, arg]) => {
+    const m = await import('/panel/main.js');
+    return new Function('m', 'arg', `return (${src})(m, arg);`)(m, arg);
+  }, [fn.toString(), arg]);
+  const box = (page, sel) => page.locator(sel).first().evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  });
+  const ids = (page) => M(page, (m) => m.pages.map((p) => p.id));
+  const shownIds = (page) => M(page, (m) => m.visiblePages().map((i) => m.pages[i].id));
+  const pinned = (page, side, opts = {}) => openPanel(page, { ...opts, display: { dualPin: 'p3', dualPinSide: side, ...(opts.display || {}) } });
+  const inBox = (b, p) => b.left >= p.x && b.right <= p.x + p.w && b.top >= p.y && b.bottom <= p.y + p.h;
+  const BOOK_PANES = [{ x: 0, y: 0, w: 514, h: 686 }, { x: 546, y: 0, w: 514, h: 686 }];
+  const LAPTOP_PANES = [{ x: 0, y: 0, w: 686, h: 514 }, { x: 0, y: 546, w: 686, h: 514 }];
+  // the pager's own widgets, in viewport pixels
+  const pagerBoxes = (page) => page.locator('#pager .page .w').evaluateAll((els) => els.map((el) => {
+    const r = el.getBoundingClientRect();
+    return { id: el.closest('.page').dataset.id, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+  }));
+  const shownPagerBoxes = async (page) => {
+    const shown = await shownIds(page);
+    return (await pagerBoxes(page)).filter((b) => shown.includes(b.id));
+  };
+
+  test('pin: book, end: P3 fills the right screen and the left one turns one page at a time through the rest', async ({ page }) => {
+    await pinned(page, 'end');
+    await hingeTo(page, VHINGE);
+    await expect(page.locator('body')).toHaveClass(/\bdual-pin\b/);
+    await expect(page.locator('#pinPane')).toBeVisible();
+    await expect(page.locator('#pinPane .page')).toHaveAttribute('data-id', 'p3');
+    expect(await box(page, '#pinPane')).toEqual({ left: 546, top: 0, right: 1060, bottom: 686 });
+    expect(await box(page, '#pager')).toEqual({ left: 0, top: 0, right: 514, bottom: 686 });
+    // laid out for its pane, like the pager's pages
+    expect(await tracks(page, 'p3')).toBe(6);
+    for (const b of await page.locator('#pinPane .w').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }))) {
+      expect(inBox(b, BOOK_PANES[1]), `pinned widget at ${b.left}–${b.right}`).toBe(true);
+    }
+
+    expect(await ids(page)).toEqual(['p1', 'p2', 'p4', 'p5']);
+    expect(await shownIds(page)).toEqual(['p1']);
+    expect(await M(page, (m) => m.pagesPerTurn())).toBe(1);
+    const seen = [];
+    for (let k = 0; k < 3; k++) { await M(page, (m) => m.turnPage(1)); seen.push(...await shownIds(page)); }
+    expect(seen).toEqual(['p2', 'p4', 'p5']);
+    for (const b of await shownPagerBoxes(page)) expect(inBox(b, BOOK_PANES[0]), `${b.id} at ${b.left}–${b.right}`).toBe(true);
+
+    await go(page, 0);
+    await go(page, 3);
+    expect(await shownIds(page)).toEqual(['p5']);
+    expect(await box(page, '#pinPane')).toEqual({ left: 546, top: 0, right: 1060, bottom: 686 });
+    await expect(page.locator('#pinPane .page')).toHaveAttribute('data-id', 'p3');
+
+    // a real swipe on the left screen turns that screen by one page
+    await go(page, 0);
+    await swipe(page, -400, 300, 600);
+    await expect.poll(() => shownIds(page)).toEqual(['p2']);
+    await page.waitForTimeout(400);
+    expect(await shownIds(page)).toEqual(['p2']);
+  });
+
+  test('pin: book, end: the overlays sit on the pager\'s screen', async ({ page }) => {
+    await pinned(page, 'end');
+    await hingeTo(page, VHINGE);
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    const vars = await page.evaluate(() => ['x', 'y', 'w', 'h'].map((k) => document.documentElement.style.getPropertyValue(`--pb-main-${k}`)));
+    expect(vars).toEqual(['0px', '0px', '514px', '686px']);
+    expect(inBox(await box(page, '#dots'), BOOK_PANES[0])).toBe(true);
+    await M(page, (m) => m.toast('x'));
+    await expect(page.locator('#toast')).toHaveClass(/\bon\b/);
+    expect(inBox(await box(page, '#toast'), BOOK_PANES[0])).toBe(true);
+    await page.evaluate(() => window.PhoneBoxDemo.ask({ kind: 'question', tool: 'Claude has a question', detail: 'A?', project: 'shop' }));
+    await expect(page.locator('#approval')).toBeVisible();
+    expect(inBox(await box(page, '#approval .ap-card'), BOOK_PANES[0])).toBe(true);
+  });
+
+  test('pin: laptop, end: P3 is the bottom screen and the pager the top one', async ({ page }) => {
+    await pinned(page, 'end', { size: LAPTOP });
+    await hingeTo(page, HHINGE);
+    await expect(page.locator('body')).toHaveClass(/\bdual-pin\b/);
+    expect(await box(page, '#pinPane')).toEqual({ left: 0, top: 546, right: 686, bottom: 1060 });
+    expect(await box(page, '#pager')).toEqual({ left: 0, top: 0, right: 686, bottom: 514 });
+    expect(await tracks(page, 'p3')).toBe(12);
+    expect(await shownIds(page)).toEqual(['p1']);
+    // stacked, a turn is still one page: the pager is a single screen
+    await M(page, (m) => m.turnPage(1));
+    expect(await shownIds(page)).toEqual(['p2']);
+    for (const b of await shownPagerBoxes(page)) expect(inBox(b, LAPTOP_PANES[0]), `${b.id} at ${b.top}–${b.bottom}`).toBe(true);
+    expect(inBox(await box(page, '#dots'), LAPTOP_PANES[0])).toBe(true);
+    await swipe(page, -500, 400, 300);
+    await expect.poll(() => shownIds(page)).toEqual(['p4']);
+  });
+
+  test('pin: start: P3 is the left screen in a book and the top one stacked; the overview heading follows the pager', async ({ page }) => {
+    await pinned(page, 'start');
+    await hingeTo(page, VHINGE);
+    expect(await box(page, '#pinPane')).toEqual({ left: 0, top: 0, right: 514, bottom: 686 });
+    expect(await box(page, '#pager')).toEqual({ left: 546, top: 0, right: 1060, bottom: 686 });
+    for (const b of await shownPagerBoxes(page)) expect(inBox(b, BOOK_PANES[1]), `${b.id} at ${b.left}–${b.right}`).toBe(true);
+    expect(inBox(await box(page, '#dots'), BOOK_PANES[1])).toBe(true);
+
+    await page.setViewportSize(LAPTOP);
+    await hingeTo(page, HHINGE);
+    await expect(page.locator('body')).toHaveClass(/\bdual-h\b/);
+    expect(await box(page, '#pinPane')).toEqual({ left: 0, top: 0, right: 686, bottom: 514 });
+    expect(await box(page, '#pager')).toEqual({ left: 0, top: 546, right: 686, bottom: 1060 });
+    for (const b of await shownPagerBoxes(page)) expect(inBox(b, LAPTOP_PANES[1]), `${b.id} at ${b.top}–${b.bottom}`).toBe(true);
+    await M(page, (m) => m.openOverview());
+    await expect(page.locator('#overview')).toBeVisible();
+    const head = await box(page, '.ov-head');
+    expect(inBox(head, LAPTOP_PANES[1]), `.ov-head at y ${head.top}–${head.bottom}`).toBe(true);
+    const tiles = await page.locator('#ovGrid .ov-tile').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; }));
+    expect(tiles.length).toBe(4);
+    for (const t of tiles) {
+      expect(t.top < head.bottom && t.bottom > head.top, `tile at y ${t.top}–${t.bottom} under the heading`).toBe(false);
+      expect(t.top < 546 && t.bottom > 514, `tile at y ${t.top}–${t.bottom} on the hinge`).toBe(false);
+    }
+  });
+
+  test('pin: a goto, a rule or a tap for the pinned page moves nothing; the other pages still go', async ({ page }) => {
+    await pinned(page, 'end');
+    await hingeTo(page, VHINGE);
+    await go(page, 1);
+    expect(await shownIds(page)).toEqual(['p2']);
+    await M(page, (m) => m.gotoPageRef('p3'));
+    await M(page, (m) => m.gotoPageRef('P3'));
+    await M(page, (m) => m.requestPage({ page: 'p3', rule: 'r1', name: 'R1', priority: 5 }));
+    expect(await M(page, (m) => m.navQueue.length)).toBe(0);
+    await page.waitForTimeout(400);
+    expect(await shownIds(page)).toEqual(['p2']);
+    // numbers count the pager's pages: 3 is P4
+    expect(await M(page, (m) => m.gotoPageRef(3))).toBe(2);
+    await expect.poll(() => shownIds(page)).toEqual(['p4']);
+    await M(page, (m) => m.gotoPageRef('p1'));
+    await expect.poll(() => shownIds(page)).toEqual(['p1']);
+  });
+
+  test('pin: with the home page pinned, the idle return goes to the pager\'s first page', async ({ page }) => {
+    await pinned(page, 'end', { display: { homePage: 'p3', idleReturnSec: 1, minDwellSec: 0 } });
+    await hingeTo(page, VHINGE);
+    expect(await M(page, (m) => m.homeIndex())).toBe(0);
+    await go(page, 2);
+    expect(await shownIds(page)).toEqual(['p4']);
+    await expect.poll(() => shownIds(page), { timeout: 10000 }).toEqual(['p1']);
+  });
+
+  test('pin: four dots and four overview tiles, none for the pinned page', async ({ page }) => {
+    await pinned(page, 'end');
+    await hingeTo(page, VHINGE);
+    await expect(page.locator('#dots .dot')).toHaveCount(4);
+    expect(await page.locator('#dots .dot.on').evaluateAll((els) => els.map((e) => +e.dataset.i))).toEqual([0]);
+    await M(page, (m) => m.openOverview());
+    await expect(page.locator('#ovGrid .ov-tile')).toHaveCount(4);
+    await expect(page.locator('#ovGrid .ov-tile')).not.toContainText(['P3']);
+  });
+
+  test('pin: the pinned page always counts as shown and active, wherever the pager is', async ({ page }) => {
+    const procs3 = { id: 'p3', title: 'P3', enabled: true, widgets: [{ id: 'pr', type: 'processes', x: 0, y: 0, w: 6, h: 3, options: {} }] };
+    await pinned(page, 'end', { pages: [FIVE[0], FIVE[1], procs3, FIVE[3], FIVE[4]] });
+    await hingeTo(page, VHINGE);
+    expect(await M(page, (m) => m.pinned && m.pinned.id)).toBe('p3');
+    await go(page, 3);
+    expect(await M(page, (m) => m.pageShown(m.pinned))).toBe(true);
+    expect(await M(page, (m) => m.pageShown(m.pages[0]))).toBe(false);
+    expect(await M(page, (m) => m.pageOf('procs'))).toBe(true);
+    // the pinned page's widgets are mounted with pi -1, and -1 is always in the active set
+    expect(await M(page, (m) => m.mounted.filter((x) => x.ctx.page.id === 'p3').map((x) => x.pi))).toEqual([-1]);
+    expect(await M(page, (m) => m.activeSet().has(-1))).toBe(true);
+    // unpinned, no page counts the processes kind from a page off screen
+    await hingeTo(page, null);
+    expect(await shownIds(page)).toEqual(['p5']);
+    expect(await M(page, (m) => m.pageOf('procs'))).toBe(false);
+  });
+
+  test('pin: unspanning puts P3 back in the pager in its place and keeps the page that was showing', async ({ page }) => {
+    await pinned(page, 'end');
+    await hingeTo(page, VHINGE);
+    await go(page, 2);
+    expect(await shownIds(page)).toEqual(['p4']);
+    await hingeTo(page, null);
+    await expect(page.locator('body')).not.toHaveClass(/\bdual-pin\b/);
+    await expect(page.locator('#pinPane')).toBeHidden();
+    expect(await ids(page)).toEqual(['p1', 'p2', 'p3', 'p4', 'p5']);
+    expect(await shownIds(page)).toEqual(['p4']);
+    await expect(page.locator('#pager .page[data-id="p3"]')).toBeAttached();
+    await expect(page.locator('#dots .dot')).toHaveCount(5);
+  });
+
+  test('pin: clearing the setting while spanned gives the two-page view back, on the same page', async ({ page }) => {
+    await pinned(page, 'end');
+    await hingeTo(page, VHINGE);
+    await go(page, 1);
+    await M(page, (m) => { m.cfg.display.dualPin = null; m.applyDual(); });
+    await expect(page.locator('#pinPane')).toBeHidden();
+    expect(await ids(page)).toEqual(['p1', 'p2', 'p3', 'p4', 'p5']);
+    expect(await shownIds(page)).toEqual(['p2', 'p3']);
+  });
+
+  // Review Focus 5: a pin that names no enabled page is ignored
+  for (const [name, pages, dualPin] of [
+    ['a missing page', FIVE, 'nope'],
+    ['a disabled page', FIVE.map((p) => (p.id === 'p3' ? { ...p, enabled: false } : p)), 'p3'],
+  ]) {
+    test(`pin: ${name} falls back to the normal two pages`, async ({ page }) => {
+      await openPanel(page, { pages, display: { dualPin } });
+      await hingeTo(page, VHINGE);
+      await expect(page.locator('body')).toHaveClass(/\bdual-v\b/);
+      await expect(page.locator('body')).not.toHaveClass(/\bdual-pin\b/);
+      await expect(page.locator('#pinPane')).toBeHidden();
+      expect(await visible(page)).toEqual([0, 1]);
+      const boxes = await visibleBoxes(page);
+      expect(boxes.map((b) => b.id)).toEqual(['p1', 'p2']);
+      expect(boxes[1].left).toBeGreaterThanOrEqual(546);
+      // the overlays stay on the right screen, as with no pin
+      const mainX = await page.evaluate(() => document.documentElement.style.getPropertyValue('--pb-main-x'));
+      expect(mainX).toBe('546px');
+    });
+  }
+
+  test('pin: with one other page the pager shows it; with none it is empty; no errors either way', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await pinned(page, 'end', { pages: [FIVE[0], FIVE[2]] });
+    await hingeTo(page, VHINGE);
+    expect(await ids(page)).toEqual(['p1']);
+    expect(await shownIds(page)).toEqual(['p1']);
+    await swipe(page, -400, 300, 600);
+    await M(page, (m) => { m.turnPage(1, true, { wrap: true }); m.stepPage('next'); });
+    expect(await shownIds(page)).toEqual(['p1']);
+
+    await seedPanel(page, { pages: [FIVE[2]], display: { dualPin: 'p3', idleReturnSec: 1, minDwellSec: 0 } });
+    await page.goto('/panel/');
+    await expect(page.locator('.page[data-id="p3"]')).toBeAttached();
+    await hingeTo(page, VHINGE);
+    await expect(page.locator('#pinPane .page')).toHaveAttribute('data-id', 'p3');
+    expect(await ids(page)).toEqual([]);
+    expect(await visible(page)).toEqual([]);
+    await swipe(page, -400, 300, 600);
+    await M(page, (m) => { m.turnPage(1); m.stepPage('next'); m.goPage(0, true); m.openOverview(); m.closeOverview(); m.rotationTick(Date.now() + 3601e3); });
+    expect(await M(page, (m) => m.pageShown(m.pinned))).toBe(true);
+    // no home to go to: the idle return asks for nothing
+    await page.waitForTimeout(2500);
+    expect(await page.locator('#navCard').evaluate((el) => el.classList.contains('on'))).toBe(false);
+    expect(await M(page, (m) => m.navQueue.length)).toBe(0);
+    await hingeTo(page, null);
+    expect(await ids(page)).toEqual(['p3']);
+    expect(await visible(page)).toEqual([0]);
+    await page.waitForTimeout(300);
+    expect(errors).toEqual([]);
+  });
+
+  test('pin: automatic rotation steps through the pager\'s pages only', async ({ page }) => {
+    await pinned(page, 'end', { display: { rotationEnabled: true, rotationSec: 3600, minDwellSec: 0, touchGraceSec: 0 } });
+    await hingeTo(page, VHINGE);
+    await go(page, 0);
+    const steps = [];
+    for (let k = 0; k < 5; k++) steps.push(await M(page, (m) => { m.rotationTick(Date.now() + 3601e3); return m.visiblePages().map((i) => m.pages[i].id); }));
+    expect(steps).toEqual([['p2'], ['p4'], ['p5'], ['p1'], ['p2']]);
+  });
+});

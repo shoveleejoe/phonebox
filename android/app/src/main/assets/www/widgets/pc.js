@@ -1,4 +1,4 @@
-import { $, API, D, pageShown, pages, PANEL_HEADERS, PREVIEW, LOCALE, Q_STYLE, agentClock, ago, api, bridge, cfg, cfgVersion, configMark, configReadSince, localWriteStored, loadConfig, noteFrameTouch, color, cssVar, rulesPaused, toggleRulesPause, fillIcon, fmtDur, fmtHM, fmtMem, fmtReset, gotoPageRef, gpuMem, gpusOf, h, en, haptic, icon, openSheet, paceInfo, pad, pairedPcs, quotaProviders, r1, shortDur, shortGpu, store, switchPc, t, tick, toast, transport, emo, labelled, rich, tp, tpv, quotaText } from '../main.js';
+import { $, API, D, pageShown, pages, pinned, PANEL_HEADERS, PREVIEW, LOCALE, Q_STYLE, agentClock, ago, api, bridge, cfg, cfgVersion, configMark, configReadSince, localWriteStored, loadConfig, noteFrameTouch, color, cssVar, rulesPaused, toggleRulesPause, fillIcon, fmtDur, fmtHM, fmtMem, fmtReset, gotoPageRef, gpuMem, gpusOf, h, en, haptic, icon, openSheet, paceInfo, pad, pairedPcs, quotaProviders, r1, shortDur, shortGpu, store, switchPc, t, tick, toast, transport, emo, labelled, rich, tp, tpv, quotaText } from '../main.js';
 import { W } from '../registry.js';
 import { canKillAnywhere, dialEl, every } from './helpers.js';
 
@@ -718,10 +718,12 @@ let dcWant = null;
 const dcOpen = (tab) => {
   // the first page whose own Discord widget is built on this screen: one on a tablet-only row is not built on a phone
   const sections = [...document.querySelectorAll('#pager > .page')];
-  const target = pages[sections.findIndex((sec) => [...sec.querySelectorAll('.w-discord')].some((el) => !el.closest('.stack-item')))];
+  const hasDc = (sec) => !!sec && [...sec.querySelectorAll('.w-discord')].some((el) => !el.closest('.stack-item'));
+  // spanned with a page pinned to one screen, that page already shows: its own Discord widget goes first
+  const target = pinned && hasDc(document.querySelector('#pinPane > .page')) ? pinned : pages[sections.findIndex(hasDc)];
   if (!target) { toast(t('w.discord.addWidget'), 'err'); return; }
   dcWant = { tab, page: target };
-  gotoPageRef(pages.indexOf(target) + 1);
+  if (target !== pinned) gotoPageRef(pages.indexOf(target) + 1);
 };
 /** The tab the bar asked this widget to open, taken once: only on the page the request was for, and only once it shows. */
 const dcTake = (page, shown) => {
