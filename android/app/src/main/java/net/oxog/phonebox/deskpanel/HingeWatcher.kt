@@ -20,6 +20,7 @@ import java.util.concurrent.Executor
 class HingeWatcher(private val activity: Activity, private val onChange: (CssHinge?) -> Unit) {
 
     /** The hinge as last reported to [onChange], null while there is none. */
+    @Volatile // the JavaBridge's thread reads it
     var last: CssHinge? = null
         private set
 
@@ -28,12 +29,18 @@ class HingeWatcher(private val activity: Activity, private val onChange: (CssHin
     private var adapter: WindowInfoTrackerCallbackAdapter? = null
     private val uiHandler = Handler(Looper.getMainLooper())
     private val uiExecutor = Executor { uiHandler.post(it) }
+    private var watchedContent: View? = null
+    // onStart comes before the first layout pass, when the panel still measures 0x0 and no hinge can lie inside it;
+    // the display mask has no callback of its own, so layout (and later moves or resizes that raise no
+    // configuration change) is what re-asks. refresh() drops repeats.
+    private val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> refresh() }
     private val consumer = Consumer<WindowLayoutInfo> { info -> onLayoutInfo(info) }
 
     fun start() {
         if (adapter != null) return
         val a = WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(activity))
         adapter = a
+        watchedContent = activity.findViewById<View>(android.R.id.content)?.also { it.addOnLayoutChangeListener(layoutListener) }
         a.addWindowLayoutInfoListener(activity, uiExecutor, consumer)
         // the display mask needs no callback, so a Duo that WindowManager never reports still gets a first answer
         refresh()
@@ -42,6 +49,8 @@ class HingeWatcher(private val activity: Activity, private val onChange: (CssHin
     fun stop() {
         adapter?.removeWindowLayoutInfoListener(consumer)
         adapter = null
+        watchedContent?.removeOnLayoutChangeListener(layoutListener)
+        watchedContent = null
     }
 
     /** Recomputes from the current geometry; call after anything that can move the panel (rotation, spanning). */
