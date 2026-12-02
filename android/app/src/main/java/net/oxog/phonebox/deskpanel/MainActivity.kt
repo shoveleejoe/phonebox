@@ -83,6 +83,8 @@ class MainActivity : Activity(), SensorEventListener {
     // Set first in onDestroy: dictation and stream callbacks already queued on the UI thread then skip the destroyed WebView.
     private var destroyed = false
     private val dictation by lazy { Dictation(this) { script -> if (!destroyed) web.evaluateJavascript(script, null) } }
+    /** The Surface Duo's hinge; null for the activity's whole life when the WebView could not start. */
+    private var hingeWatcher: HingeWatcher? = null
     private lateinit var link: AgentLink
     private lateinit var stream: AgentStream
     @Volatile private var resumed = false
@@ -461,6 +463,7 @@ class MainActivity : Activity(), SensorEventListener {
         }
         web.setBackgroundColor(0xFF000000.toInt())
         setContentView(web)
+        hingeWatcher = HingeWatcher(this) { hinge -> pushHinge(hinge) }
 
         with(web.settings) {
             javaScriptEnabled = true
@@ -794,6 +797,29 @@ class MainActivity : Activity(), SensorEventListener {
         } catch (_: Throwable) {}
     }
 
+    // The hinge is followed from start to stop rather than resume to pause: with the Duo's two resumed apps, ours can
+    // be started and visible while another app holds the resumed state.
+    override fun onStart() {
+        super.onStart()
+        hingeWatcher?.start()
+    }
+
+    override fun onStop() {
+        hingeWatcher?.stop()
+        super.onStop()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Spanning or rotating changes the panel's geometry without recreating the activity (see configChanges)
+        hingeWatcher?.refresh()
+    }
+
+    private fun pushHinge(hinge: CssHinge?) {
+        if (destroyed || !hasWeb) return
+        web.evaluateJavascript("window.onAndroidHinge && window.onAndroidHinge(${hinge?.toJson() ?: "null"})", null)
+    }
+
     override fun onResume() {
         super.onResume()
         ClipboardService.sync(applicationContext) // Phone bridge: starts, stops or reconnects it to match the switch
@@ -1022,6 +1048,10 @@ class MainActivity : Activity(), SensorEventListener {
         /** The song the phone itself plays, as the Now playing widget's media object, or "null" (see [PhoneMediaMonitor]). */
         @JavascriptInterface
         fun phoneMedia(key: String): String = if (ok(key) && phoneMediaOn()) PhoneMediaMonitor.current() else "null"
+
+        /** The hinge as the page's hinge object (see [CssHinge.toJson]), or "null" without one. */
+        @JavascriptInterface
+        fun hinge(key: String): String = if (ok(key)) hingeWatcher?.last?.toJson() ?: "null" else "null"
 
         /** The cover picture of that song as a data URL, or "". */
         @JavascriptInterface
