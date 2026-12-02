@@ -1136,6 +1136,44 @@ public class PageBarConfigTests
     }
 }
 
+public class DualScreenConfigTests
+{
+    private static AgentConfig SavedConfig(string json)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"phonebox-dual-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, "{}");
+            var store = new ConfigStore(path);
+            Assert.Null(store.Save(json));
+            return store.Get();
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".bak");
+        }
+    }
+
+    [Theory]
+    [InlineData("{}", "pages", null, "end")]
+    [InlineData("""{"display":{"dualScreen":"off","dualPinSide":"start"}}""", "off", null, "start")]
+    [InlineData("""{"display":{"dualScreen":"wide","dualPinSide":"top"}}""", "pages", null, "end")]
+    [InlineData("""{"display":{"dualPin":"  "}}""", "pages", null, "end")]
+    public void ATwoScreenSettingThePanelDoesNotKnowIsSavedAsTheDefault(string inputJson, string mode, string? pin, string side)
+    {
+        var display = SavedConfig(inputJson).Display;
+        Assert.Equal((mode, pin, side), (display.DualScreen, display.DualPin, display.DualPinSide));
+    }
+
+    [Fact]
+    public void ThePinnedPageReferenceWithStraySpacesResolvesToThePagesId()
+    {
+        var config = SavedConfig("""{"pages":[{"id":"Desk / Live"},{"id":"kitchen"}],"display":{"dualPin":"  Desk / Live "}}""");
+        Assert.Equal("desk-live", config.Display.DualPin);
+    }
+}
+
 /// <summary>The shared "Tracked AI services" list (#351) that widgets without their own Providers list follow.</summary>
 public class SharedProvidersConfigTests
 {
