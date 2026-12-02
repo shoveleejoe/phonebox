@@ -2945,8 +2945,13 @@ $('ovConn').addEventListener('click', (e) => { e.stopPropagation(); haptic(); cl
 let dotsHoldTimer = 0, dotsHoldStart = null, heldDots = false;
 // ---- the page bar: the dots shown as buttons with each page's icon and name (Settings › Display › Page navigation)
 /** dots (default), auto (a bar while the dots are being used), bar (always, with its own space) or hidden (none).
- *  Spanned across two screens it is always dots: a docked bar's strip does not map onto two panes (spec §7). */
-export const pageBarMode = () => (!dual && ['auto', 'bar', 'hidden'].includes(cfg.display?.pageBar) ? cfg.display.pageBar : 'dots');
+ *  Spanned across two screens a bar (auto or always) shows as dots: its strip does not map onto two panes (spec §7).
+ *  Hidden has no strip, so the user's choice stands. */
+export function pageBarMode() {
+  const m = cfg.display?.pageBar;
+  if (dual) return m === 'hidden' ? 'hidden' : 'dots';
+  return ['auto', 'bar', 'hidden'].includes(m) ? m : 'dots';
+}
 const pageBarSide = () => (['left', 'right'].includes(cfg.display?.pageBarSide) ? cfg.display.pageBarSide : 'bottom');
 let pageBarKey = '', pageBarTimer = 0, pageBarOpen = false;
 /** In "auto" mode, opens the bar and closes it again 5 s after the last touch on it. */

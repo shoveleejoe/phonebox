@@ -595,6 +595,22 @@ test.describe('overlays while spanned', () => {
       });
     }
 
+    test(`overlay: ${a.name} with the dots hidden keeps them hidden, and every widget stays in its pane`, async ({ page }) => {
+      await spanned(page, a, { display: { pageBar: 'hidden' } });
+      // hidden has no strip to map onto two panes: the user's choice stands while spanned
+      await expect(page.locator('body')).toHaveClass(/\bdots-hidden\b/);
+      await expect(page.locator('#dots')).toBeHidden();
+      const panes = a.name === 'book'
+        ? [{ x: 0, y: 0, w: 514, h: 686 }, { x: 546, y: 0, w: 514, h: 686 }]
+        : [{ x: 0, y: 0, w: 686, h: 514 }, { x: 0, y: 546, w: 686, h: 514 }];
+      const boxes = await visibleBoxes(page);
+      expect(boxes.length).toBe(2);
+      for (const b of boxes) {
+        const inPane = panes.some((p) => b.left >= p.x && b.right <= p.x + p.w && b.top >= p.y && b.bottom <= p.y + p.h);
+        expect(inPane, `${b.id} at x ${b.left}–${b.right}, y ${b.top}–${b.bottom}`).toBe(true);
+      }
+    });
+
     for (const display of [{ pageBar: 'bar' }, { pageBar: 'bar', pageBarSide: 'left' }, { pageBar: 'auto' }]) {
       test(`overlay: ${a.name} with ${JSON.stringify(display)} shows dots, and every widget stays in its pane`, async ({ page }) => {
         await spanned(page, a, { display });
