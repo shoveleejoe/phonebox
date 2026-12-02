@@ -470,8 +470,9 @@ class MainActivity : Activity(), SensorEventListener {
         web.setBackgroundColor(0xFF000000.toInt())
         setContentView(web)
         hingeWatcher = HingeWatcher(this) { hinge -> pushHinge(hinge) }
-        // before the WebView loads, so the first frame already has the right orientation
-        applyOrientation(duoPrefs.getString(LAST_MODE, null) ?: "landscape")
+        // before the WebView loads, so the first frame already has the right orientation; other phones keep the
+        // manifest's landscape until the panel asks, as they always did
+        if (isDualDevice()) applyOrientation(duoPrefs.getString(LAST_MODE, null) ?: "landscape")
 
         with(web.settings) {
             javaScriptEnabled = true
@@ -851,9 +852,10 @@ class MainActivity : Activity(), SensorEventListener {
 
     private val duoPrefs by lazy { getSharedPreferences(HingeWatcher.PREFS, Context.MODE_PRIVATE) }
 
+    private fun isDualDevice() = HingeWatcher.hasDisplayMaskFeature(this) || duoPrefs.getBoolean(HingeWatcher.EVER_HINGED, false)
+
     private fun applyOrientation(mode: String) {
-        val dualDevice = HingeWatcher.hasDisplayMaskFeature(this) || duoPrefs.getBoolean(HingeWatcher.EVER_HINGED, false)
-        val want = DuoOrientation.forMode(mode, dualDevice, duoPrefs.getBoolean(DUAL_ON, true))
+        val want = DuoOrientation.forMode(mode, isDualDevice(), duoPrefs.getBoolean(DUAL_ON, true))
         if (requestedOrientation != want) requestedOrientation = want
     }
 
