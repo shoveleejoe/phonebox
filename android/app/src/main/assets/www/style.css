@@ -112,6 +112,14 @@ button { font: inherit; color: inherit; background: none; border: 0; }
   grid-template-rows: repeat(var(--pb-rows, 6), minmax(0, 1fr));
   gap: 8px;
 }
+/* Spanned across two screens (Surface Duo, see dual.js). Like a book: each page is one pane wide and the hinge falls in the
+   margin after it, so the left screen shows page N and the right one N + 1. The last page has no margin, so the pager's
+   last position shows the last two pages. The margin is physical: the pager stays left to right in RTL languages. */
+body.dual-v .page { flex-basis: var(--pb-pane-w); margin-right: var(--pb-hinge); }
+body.dual-v .page:last-child { margin-right: 0; }
+/* Stacked (laptop): each column is the full width and holds two pages, one per screen, with the hinge between them. */
+body.dual-h #pager { display: grid; grid-auto-flow: column; grid-template-rows: var(--pb-pane-h) var(--pb-pane-h); row-gap: var(--pb-hinge); grid-auto-columns: 100vw; }
+body.dual-h .page { height: var(--pb-pane-h); }
 /* Widget coordinates are saved from the left edge in both the panel and the editor. */
 /* The pager scrolls by positive offsets (page i at i × width), so it stays left to right as well. */
 [dir="rtl"] #pager { direction: ltr; }

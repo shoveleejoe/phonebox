@@ -3,6 +3,7 @@
 // (the start section at the end runs after every module has loaded).
 import { designGrid, gridForViewport, hasUprightLayout, landscapePlace, placeWidget, portraitLayout, uprightPlace, UPRIGHT_COLS, UPRIGHT_ROWS, widgetsOnGrid } from './grid.js';
 import { W } from './registry.js';
+import { dualLayout, paneSize } from './dual.js';
 import './appearance.js';
 import { batteryReminder } from './battery-reminder.js';
 import { cached } from './widgets/helpers.js';
@@ -67,7 +68,7 @@ export const $ = (id) => document.getElementById(id);
 // The native bridge (window.Android) is in every frame, sandboxed widgets included, so each call carries a key that only
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
 const BRIDGE = ['battery', 'buzz', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setBrightness', 'setHomeScreen', 'setOrientation',
-  'setPinned', 'setVolumeKeys', 'setStandby', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'trackpad', 'canWake', 'wakePc', 'openBridge', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch'];
+  'setPinned', 'setVolumeKeys', 'setStandby', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'trackpad', 'canWake', 'wakePc', 'openBridge', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch', 'hinge', 'setDualScreen'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
 // Live preview inside the agent's layout editor: the layout comes from the editor (unsaved), not from the agent.
@@ -1947,7 +1948,52 @@ export let curPage = 0;
 let openedOnHome = true;
 let lastHour12 = null;
 
-export const isPortrait = () => window.innerHeight > window.innerWidth * 1.05;
+// ---- two screens (Surface Duo): spanned across both, each screen shows its own page
+// The fold as the native app last reported it (CSS px, relative to the viewport), or null. It can arrive before the first
+// layout, so it is only kept here: buildLayout reads it.
+let hinge = null;
+/** The panes while spanned (dual.js), else null. Recomputed by buildLayout from the hinge, the window and the settings. */
+export let dual = null;
+/** The size a page is laid out for: one pane while spanned, else the window. */
+const viewSize = () => paneSize(dual, window.innerWidth, window.innerHeight);
+
+function computeDual() {
+  dual = dualLayout(window.innerWidth, window.innerHeight, hinge, cfg.display);
+  const b = document.body.classList;
+  b.toggle('dual', !!dual);
+  b.toggle('dual-v', dual?.axis === 'v');
+  b.toggle('dual-h', dual?.axis === 'h');
+  const root = document.documentElement.style;
+  if (!dual) { for (const k of ['--pb-pane-w', '--pb-pane-h', '--pb-hinge']) root.removeProperty(k); return; }
+  root.setProperty('--pb-pane-w', `${dual.panes[0].w}px`);
+  root.setProperty('--pb-pane-h', `${dual.panes[0].h}px`);
+  root.setProperty('--pb-hinge', `${dual.axis === 'v' ? dual.hinge.w : dual.hinge.h}px`);
+}
+
+/** Spanning, unspanning or the setting changed: a new layout when the panes changed, and the pager back on its page. */
+export function applyDual() {
+  const before = JSON.stringify(dual);
+  buildLayout();
+  // a hinge of another width moves the page pitch without changing the layout
+  if (JSON.stringify(dual) !== before) goPage(curPage, true);
+}
+
+window.onAndroidHinge = (o) => {
+  hinge = o && typeof o === 'object' ? o : null;
+  if (layoutKey) applyDual();
+};
+
+/** The pager indices on screen: the current page, and while spanned the one beside or below it. */
+export function visiblePages() {
+  if (curPage < 0 || curPage >= pages.length) return [];
+  return dual && curPage + 1 < pages.length ? [curPage, curPage + 1] : [curPage];
+}
+/** Whether this page object is on either screen. */
+export const pageShown = (page) => visiblePages().some((i) => pages[i] === page);
+/** How far one turn moves: one page, or with stacked screens a spread of two. */
+export const pagesPerTurn = () => (dual?.axis === 'h' ? 2 : 1);
+
+export const isPortrait = () => { const v = viewSize(); return v.h > v.w * 1.05; };
 
 // Settings › Display › More rows on a tablet. Off by default, so an arranged tablet keeps its 12 × 6 pages.
 const gridOptions = () => ({ tabletRows: cfg.display?.tabletRows === true });
@@ -1968,9 +2014,11 @@ function pageLayout(page, viewport, designed) {
 export function buildLayout() {
   const enabled = (cfg.pages || []).filter((p) => p.enabled !== false && Array.isArray(p.widgets));
   const next = enabled.length ? enabled : FALLBACK_PAGES;
-  const viewport = gridForViewport(window.innerWidth, window.innerHeight, gridOptions());
+  computeDual();
+  const view = viewSize();
+  const viewport = gridForViewport(view.w, view.h, gridOptions());
   const portrait = viewport.portrait;
-  const designed = designGrid(window.innerWidth, window.innerHeight, gridOptions());
+  const designed = designGrid(view.w, view.h, gridOptions());
   document.documentElement.style.setProperty('--pb-cols', String(designed.cols));
   document.documentElement.style.setProperty('--pb-rows', String(designed.rows));
   const h12 = hour12();
@@ -1978,11 +2026,13 @@ export function buildLayout() {
   // Home Assistant address, which the dashboard widget reads once (of the address only the URL itself: the other
   // addresses to try, looked up again on the computer every few minutes, are read on each check), and the two
   // WorkBuddy switches that decide whether the sessions widget builds its light.
-  const key = JSON.stringify([next, cfg.shortcuts, cfg.homeAssistant?.url, cfg.display?.showSeconds, cfg.display?.hour12, h12, cfg.display?.appearance, cfg.workBuddy?.sessions, cfg.workBuddy?.showProgress, viewport.cols, viewport.rows, designed.cols, designed.rows, portrait, I18n?.getLang()]);
+  const key = JSON.stringify([next, cfg.shortcuts, cfg.homeAssistant?.url, cfg.display?.showSeconds, cfg.display?.hour12, h12, cfg.display?.appearance, cfg.workBuddy?.sessions, cfg.workBuddy?.showProgress, viewport.cols, viewport.rows, designed.cols, designed.rows, portrait, I18n?.getLang(), dual && [dual.axis, view.w, view.h]]);
   if (key === layoutKey) return;
   layoutKey = key;
   lastHour12 = h12;
-  const prevId = pages[curPage]?.id;
+  // a smooth move still on its way (cut short by spanning or unspanning) keeps the page it was going to
+  const going = !!goingTo && Date.now() < goingTo.until;
+  const prevId = pages[going ? goingTo.page : curPage]?.id;
   pages = next;
   for (const m of mounted) { try { m.inst.destroy?.(); } catch (_) {} }
   mounted = [];
@@ -2043,8 +2093,8 @@ export function buildLayout() {
   // a new layout keeps the page that was showing; the first one (the app just opened), or one without that page, starts
   // on the home page (this device's own, else the one for all devices), the page the idle return and Back key go to.
   // Until the panel leaves the page it opened on, a new layout goes to the home page too: the first one is built from
-  // the cached settings, and the agent's may name another home page
-  const kept = openedOnHome ? -1 : pages.findIndex((p) => p.id === prevId);
+  // the cached settings, and the agent's may name another home page. A move already on its way has left it.
+  const kept = openedOnHome && !going ? -1 : pages.findIndex((p) => p.id === prevId);
   const idx = kept >= 0 ? kept : homeIndex();
   if (pagePaused && (pages.length < 2 || (pausedPageId && pages[idx]?.id !== pausedPageId))) {
     pagePaused = false;
@@ -2380,19 +2430,38 @@ let goingTo = null; // { page, until }
 /** A touch inside a Custom HTML widget's frame (#1015), which the panel's own listeners never see. Like the frame's
  *  phonebox.goto(), it only restarts the idle timer, so a widget's page can do no more with it than it already could. */
 export function noteFrameTouch() { lastTouch = Date.now(); }
-/** The width of one page: the pager's, which a docked side page bar makes narrower than the window. */
-const pageWidth = () => pager.clientWidth || window.innerWidth;
+/** The width of one page: the pager's, which a docked side page bar makes narrower than the window. Spanned like a book,
+ *  a pane and the hinge beside it; stacked, one column of two pages, the full width. */
+const pageWidth = () => (dual?.axis === 'v' ? dual.panes[0].w + dual.hinge.w : pager.clientWidth || window.innerWidth);
+/** Where the pager scrolls to for page i: like a book, the last position shows the last two pages; stacked, i's column. */
+function scrollFor(i) {
+  if (dual?.axis === 'v') return Math.max(0, Math.min(i, pages.length - 2)) * pageWidth();
+  if (dual?.axis === 'h') return Math.floor(i / 2) * pageWidth();
+  return i * pageWidth();
+}
+/** The first page on screen at this scroll position. */
+function pageAt(left) {
+  const n = Math.round(left / pageWidth());
+  if (dual?.axis === 'v') return Math.max(0, Math.min(n, pages.length - 2));
+  return dual?.axis === 'h' ? n * 2 : n;
+}
+/** The first page on screen at the last position the pager reaches: the last page, or spanned the pair that shows it. */
+const lastStop = () => pageAt(scrollFor(pages.length - 1));
 let rotAt = Date.now(); // when automatic rotation last counted from (its own step or any page change)
 export function goPage(i, instant = false) {
   i = Math.max(0, Math.min(pages.length - 1, i));
+  // Spanned, a request for a page already on one of the screens (a rule, a tap on its dot) needs no move. An instant
+  // one still turns: the volume keys and /api/goto/next step to curPage + 1, which like a book is the right-hand page.
+  const land = !instant && visiblePages().includes(i) ? curPage : pageAt(scrollFor(i));
+  const moving = land !== curPage;
   // only a move to another page: staying put (a resize, the current page's tile) must leave no mark behind
-  goingTo = i !== curPage ? { page: i, until: Date.now() + 1500 } : null;
-  if (i !== curPage) rotAt = Date.now(); // a rule, a webhook or /api/goto: rotation counts from the start of the move
-  if (curPage >= 0 && i !== curPage && pagePaused) setPagePaused(false, { feedback: false, resume: false });
-  if (!instant) { pager.scrollTo({ left: i * pageWidth(), behavior: 'smooth' }); return; }
+  goingTo = moving ? { page: i, until: Date.now() + 1500 } : null;
+  if (moving) rotAt = Date.now(); // a rule, a webhook or /api/goto: rotation counts from the start of the move
+  if (curPage >= 0 && moving && pagePaused) setPagePaused(false, { feedback: false, resume: false });
+  if (!instant) { pager.scrollTo({ left: scrollFor(land), behavior: 'smooth' }); return; }
   // scroll-snap-stop: always would stop a programmatic jump at the next page, so snapping is paused for the jump.
   pager.style.scrollSnapType = 'none';
-  pager.scrollLeft = i * pageWidth();
+  pager.scrollLeft = scrollFor(land);
   onScroll();
   clearTimeout(snapTimer);
   snapTimer = setTimeout(() => (pager.style.scrollSnapType = ''), 120);
@@ -2411,7 +2480,7 @@ export function gotoPageRef(ref) {
 export function stepPage(dir) {
   if (PREVIEW || pages.length < 2) return;
   lastTouch = Date.now();
-  goPage(curPage + (dir === 'prev' ? -1 : 1), true);
+  goPage(curPage + (dir === 'prev' ? -1 : 1) * pagesPerTurn(), true);
 }
 
 let procsSort = 'cpu';
@@ -2729,13 +2798,13 @@ export function flashTitle() {
 }
 
 export function onScroll() {
-  const p = Math.round(pager.scrollLeft / pageWidth());
+  const p = pageAt(pager.scrollLeft);
   if (p === curPage) return;
   const prev = curPage;
   curPage = p;
   // a smooth goPage() over several pages passes the ones between: they are still its move, until it lands or runs out
   const going = !!goingTo && Date.now() < goingTo.until;
-  if (!going || goingTo.page === p) goingTo = null;
+  if (!going || visiblePages().includes(goingTo.page)) goingTo = null;
   if (!going && prev >= 0) lastTouch = Date.now(); // a swipe (#1015); the panel's own switches leave the idle timer alone
   if (prev >= 0) openedOnHome = false;
   rotAt = Date.now(); // a reached page, however it was reached, restarts the rotation interval
@@ -2753,7 +2822,8 @@ export function openOverview() {
   haptic();
   const ov = $('overview');
   const tile = (p, i) => {
-    const g = designGrid(window.innerWidth, window.innerHeight, gridOptions());
+    const view = viewSize();
+    const g = designGrid(view.w, view.h, gridOptions());
     const map = h('div', 'ov-map', p.widgets.flatMap((w) => {
       const at = landscapePlace(w) && placeWidget(w, g.cols, g.rows);
       if (!at) return [];
@@ -3025,8 +3095,12 @@ function finishSwipe(x, y) {
   const dy = y - swipeStartY;
   const dt = Date.now() - swipeStartTime;
 
+  // spanned with every page already on screen there is nothing to wrap to
+  if (visiblePages().length >= pages.length) return;
   if (dt < 700 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-    if (dx < 0 && swipeStartPage === pages.length - 1 && curPage === pages.length - 1) wrapTo(0, 1);
+    // spanned, the last position shows the last page on the right or at the bottom, with another page before it
+    const last = lastStop();
+    if (dx < 0 && swipeStartPage === last && curPage === last) wrapTo(0, 1);
     else if (dx > 0 && swipeStartPage === 0 && curPage === 0) wrapTo(pages.length - 1, -1);
   }
 }
@@ -3122,8 +3196,9 @@ window.onAndroidKey = (k) => {
   recordInteraction();
   if (wasNight) return;
   if (!$('overview').hidden) closeOverview();
-  if (k === 'next') goPage(curPage + 1 >= pages.length ? 0 : curPage + 1, true);
-  else if (k === 'prev') goPage(curPage - 1 < 0 ? pages.length - 1 : curPage - 1, true);
+  // spanned, a key turns like a swipe (one page, or a spread when stacked) and wraps once the last page is on screen
+  if (k === 'next') goPage(curPage >= lastStop() ? 0 : curPage + pagesPerTurn(), true);
+  else if (k === 'prev') goPage(curPage <= 0 ? pages.length - 1 : curPage - pagesPerTurn(), true);
 };
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -3552,11 +3627,15 @@ export function applyDisplay() {
   if (before !== DEFAULT_AMBIENT || !artTint) setAmbient(artTint ? currentArtColor : null);
   applyWallpaper(d.wallpaper);
   if (langChanged) { buildLayout(); renderApproval(); }
+  // turning two-screen mode on or off rebuilds the layout
+  applyDual();
   renderRulesBtn();
   if (PREVIEW || !bridge) return;
   try { bridge.setLanguage?.(I18n?.getPref() || 'auto'); } catch (_) {}
   try { bridge.setVolumeKeys && bridge.setVolumeKeys(d.volumeKeys !== false); } catch (_) {}
   try { bridge.setPinned && bridge.setPinned(d.pin === true); } catch (_) {}
+  // before the orientation: on a dual-screen device with this on, the device's rotation and spanning decide instead
+  try { bridge.setDualScreen && bridge.setDualScreen(d.dualScreen !== 'off'); } catch (_) {}
   try { bridge.setOrientation && bridge.setOrientation(['portrait', 'auto'].includes(d.orientation) ? d.orientation : 'landscape'); } catch (_) {}
   try { bridge.setHomeScreen && bridge.setHomeScreen(d.homeScreen === true); } catch (_) {}
   // standby is opt-in: an absent or older agent leaves the stock behaviour alone
@@ -3856,6 +3935,8 @@ function beat() {
 }
 
 // ---------------------------------------------------------------- start
+// a hinge the native app reported before the panel was listening
+try { if (bridge?.hinge) window.onAndroidHinge(JSON.parse(bridge.hinge())); } catch (_) {}
 nightBeforeBuild();
 buildLayout();
 applyDisplay();
@@ -3911,7 +3992,9 @@ function reportBattery() {
     const b = JSON.parse(bridge.battery());
     // the phone's view of its USB link lets the agent explain a cable that only charges (see UsbDoctor.cs)
     const usb = b.usb ? ['connected', 'configured', 'adb'].filter((k) => b.usb[k]).join(',') || 'none' : '';
-    if (b.level >= 0) api(`/phone/battery?level=${b.level}&plugged=${!!b.plugged}&temp=${b.temp || 0}&source=${b.source || ''}&usb=${usb}&viewWidth=${window.innerWidth}&viewHeight=${window.innerHeight}`, 'POST', 4000).catch(() => {});
+    // spanned, the size of one screen: the one a page is laid out for
+    const view = viewSize();
+    if (b.level >= 0) api(`/phone/battery?level=${b.level}&plugged=${!!b.plugged}&temp=${b.temp || 0}&source=${b.source || ''}&usb=${usb}&viewWidth=${Math.round(view.w)}&viewHeight=${Math.round(view.h)}`, 'POST', 4000).catch(() => {});
   } catch (_) {}
 }
 let resizeReportTimer;
