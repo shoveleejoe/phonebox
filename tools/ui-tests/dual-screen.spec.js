@@ -42,6 +42,18 @@ test.describe('dualLayout', () => {
     expect(await run(page, [1060, 686, { ...VHINGE, h: 0 }, {}])).toBeNull();
   });
 
+  test('tolerates the native hinge being a fraction taller than the integer viewport', async ({ page }) => {
+    const d = await run(page, [1060, 685, { x: 514.29, y: 0, w: 32, h: 685.71, orientation: 'vertical' }, {}]);
+    expect(d.axis).toBe('v');
+    expect(d.panes[1].x).toBeCloseTo(546.29, 2);
+  });
+
+  test('returns null for a non-finite or empty viewport', async ({ page }) => {
+    expect(await run(page, [NaN, 686, VHINGE, {}])).toBeNull();
+    expect(await run(page, [1060, undefined, VHINGE, {}])).toBeNull();
+    expect(await run(page, [0, 686, VHINGE, {}])).toBeNull();
+  });
+
   test('a pin keeps the other pane as main', async ({ page }) => {
     const end = await run(page, [1060, 686, VHINGE, { dualPin: 'deck' }]);
     expect(end.pin).toEqual({ side: 'end', pageId: 'deck' });

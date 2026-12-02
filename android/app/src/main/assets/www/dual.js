@@ -16,10 +16,17 @@ export function dualLayout(viewW, viewH, hinge, display) {
   if (!hinge) return null;
   const { x, y, w, h } = hinge;
   if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return null;
-  // A hinge that reaches past the viewport (stale report, split-screen with another app) leaves no second pane.
-  if (x < 0 || y < 0 || x + w > viewW || y + h > viewH) return null;
-
+  if (!(Number.isFinite(viewW) && Number.isFinite(viewH) && viewW > 0 && viewH > 0)) return null;
   const vertical = hinge.orientation !== 'horizontal';
+  // A hinge that reaches past the viewport (stale report, split-screen with another app) leaves no second pane.
+  // The native hinge is fractional (1800 px / 2.625 = 685.71) while innerHeight is an integer, so the cross axis
+  // gets 1 px of slack; the split axis must still fit exactly.
+  const TOL = 1;
+  const fits = vertical
+    ? x >= 0 && x + w <= viewW && y >= -TOL && y + h <= viewH + TOL
+    : y >= 0 && y + h <= viewH && x >= -TOL && x + w <= viewW + TOL;
+  if (!fits) return null;
+
   const panes = vertical
     ? [{ x: 0, y: 0, w: x, h: viewH }, { x: x + w, y: 0, w: viewW - (x + w), h: viewH }]
     : [{ x: 0, y: 0, w: viewW, h: y }, { x: 0, y: y + h, w: viewW, h: viewH - (y + h) }];
