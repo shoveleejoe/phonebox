@@ -1990,6 +1990,8 @@ export function visiblePages() {
 }
 /** Whether this page object is on either screen. */
 export const pageShown = (page) => visiblePages().some((i) => pages[i] === page);
+/** Whether pager index i is on either screen: "the current page" for a rule, a dot, a tile or the idle return. */
+const onScreen = (i) => visiblePages().includes(i);
 /** How far one turn moves: one page, or with stacked screens a spread of two. */
 export const pagesPerTurn = () => (dual?.axis === 'h' ? 2 : 1);
 
@@ -2106,8 +2108,14 @@ export function buildLayout() {
   requestAnimationFrame(() => setActive(true));
 }
 
-export function activeSet() { return new Set([curPage - 1, curPage, curPage + 1]); }
-export const pageOf = (kind) => mounted.filter((m) => m.pi === curPage && m.def.needs.includes(kind)).length > 0;
+/** The pages kept up to date: each one on screen and its neighbours, so a swipe either way lands on fresh widgets. */
+export function activeSet() {
+  const shown = visiblePages();
+  const act = new Set();
+  for (const i of shown.length ? shown : [curPage]) { act.add(i - 1); act.add(i); act.add(i + 1); }
+  return act;
+}
+export const pageOf = (kind) => mounted.some((m) => onScreen(m.pi) && m.def.needs.includes(kind));
 export const anyNeeds = (kind) => mounted.some((m) => m.def.needs.includes(kind));
 
 export function runUpdate(m, kind, background = false) {
@@ -2201,8 +2209,8 @@ export function lightOf(sessions, pending = 0, now = agentClock()) {
 const photoBg = new Map(); // page id -> { layer, front, inflight, nextAt, urls, alive }
 
 function bgVisible(id) {
-  // a neighbour page and the night screen keep ticking too: only the shown page may change its background
-  return !nightOn && pages[curPage]?.id === id;
+  // a neighbour page and the night screen keep ticking too: only a shown page (either screen) may change its background
+  return !nightOn && visiblePages().some((i) => pages[i]?.id === id);
 }
 
 async function bgNext(st) {
@@ -2418,8 +2426,9 @@ export function reflowPage(pi) {
 }
 
 export function updateDots() {
-  $('dots').querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i === curPage));
-  $('dots').querySelectorAll('.dot').forEach((d, i) => d.classList.toggle('on', i === curPage));
+  // spanned, both pages on screen are the current one
+  $('dots').querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', onScreen(i)));
+  $('dots').querySelectorAll('.dot').forEach((d, i) => d.classList.toggle('on', onScreen(i)));
 }
 
 export let snapTimer = 0;
@@ -2447,12 +2456,29 @@ function pageAt(left) {
 }
 /** The first page on screen at the last position the pager reaches: the last page, or spanned the pair that shows it. */
 const lastStop = () => pageAt(scrollFor(pages.length - 1));
+/** Whether bringing page i on screen moves the pager more than one turn: such a move jumps instead of scrolling. */
+const farFrom = (i) => Math.abs(pageAt(scrollFor(i)) - curPage) > pagesPerTurn();
 let rotAt = Date.now(); // when automatic rotation last counted from (its own step or any page change)
+/** Brings page i on screen: a rule, a webhook, a dot or a tile asks for a page, and spanned, one already on either
+ *  screen needs no move (the pager still settles on its own position, for a resize). To step on, use turnPage(). */
 export function goPage(i, instant = false) {
   i = Math.max(0, Math.min(pages.length - 1, i));
-  // Spanned, a request for a page already on one of the screens (a rule, a tap on its dot) needs no move. An instant
-  // one still turns: the volume keys and /api/goto/next step to curPage + 1, which like a book is the right-hand page.
-  const land = !instant && visiblePages().includes(i) ? curPage : pageAt(scrollFor(i));
+  moveTo(i, onScreen(i) ? pageAt(scrollFor(curPage)) : pageAt(scrollFor(i)), instant);
+}
+
+/** Turns from the position on screen by one page, or with stacked screens a spread: the volume keys, next and prev
+ *  from the computer, and automatic rotation. With wrap, a turn past either end goes round to the other one. */
+export function turnPage(dir, instant = true, { wrap = false } = {}) {
+  if (!pages.length) return;
+  if (wrap && dir > 0 && curPage >= lastStop()) { goPage(0, instant); return; }
+  if (wrap && dir < 0 && curPage <= 0) { goPage(pages.length - 1, instant); return; }
+  // spanned like a book the page one turn ahead is already on the right, so a turn scrolls to it instead of asking
+  const i = Math.max(0, Math.min(pages.length - 1, curPage + (dir < 0 ? -1 : 1) * pagesPerTurn()));
+  moveTo(i, pageAt(scrollFor(i)), instant);
+}
+
+/** Scrolls the pager to land (the first page on screen there) on the way to page i. */
+function moveTo(i, land, instant) {
   const moving = land !== curPage;
   // only a move to another page: staying put (a resize, the current page's tile) must leave no mark behind
   goingTo = moving ? { page: i, until: Date.now() + 1500 } : null;
@@ -2471,7 +2497,7 @@ export function gotoPageRef(ref) {
   const n = resolvePage(ref);
   if (n < 0) return -1;
   lastTouch = Date.now();
-  goPage(n, Math.abs(n - curPage) > 1);
+  goPage(n, farFrom(n));
   return n;
 }
 
@@ -2480,7 +2506,7 @@ export function gotoPageRef(ref) {
 export function stepPage(dir) {
   if (PREVIEW || pages.length < 2) return;
   lastTouch = Date.now();
-  goPage(curPage + (dir === 'prev' ? -1 : 1) * pagesPerTurn(), true);
+  turnPage(dir === 'prev' ? -1 : 1);
 }
 
 let procsSort = 'cpu';
@@ -2541,7 +2567,7 @@ export function requestPage(d) {
     // the rule ended and came back before its "back" ran: just stay
     const back = navQueue.find((r) => r.kind === 'back' && r.rule === rule);
     navQueue = navQueue.filter((r) => r.rule !== rule);
-    if (back && ruleHold?.rule === rule && curPage === ruleHold.page) { ruleHold.at = Date.now(); return pump(); }
+    if (back && ruleHold?.rule === rule && onScreen(ruleHold.page)) { ruleHold.at = Date.now(); return pump(); }
   }
   navQueue.push({ kind: 'goto', rule, name: d.name || null, detail: d.detail || '', page, hold: !!(d.hold && rule),
     priority: d.priority ?? 5, countdown: d.countdown, at: Date.now() });
@@ -2561,21 +2587,22 @@ export function requestBack(rule) {
   soon();
 }
 
-/** Seconds of no touch after which this page goes home (0 = stay). */
+/** Seconds of no touch after which this page goes home (0 = stay). Spanned, the first page on screen decides. */
 const idleLimit = () => pages[curPage]?.idleSec ?? dsp().idleReturnSec ?? 90;
 function idleDue() {
   if (pagePaused) return false;
   const idle = idleLimit();
   if (!(idle > 0)) return false;
   const maxHold = (dsp().holdMaxMin ?? 30) * 60_000;
-  const held = ruleHold && curPage === ruleHold.page && (!maxHold || Date.now() - ruleHold.at < maxHold);
+  // a hold, and home, count on either screen
+  const held = ruleHold && onScreen(ruleHold.page) && (!maxHold || Date.now() - ruleHold.at < maxHold);
   return !held && Date.now() - Math.max(lastTouch, lastNav) > idle * 1000
-    && (curPage !== homeIndex() || !!sheet || !$('overview').hidden);
+    && (!onScreen(homeIndex()) || !!sheet || !$('overview').hidden);
 }
 
 function softGo(i) {
-  if (i === curPage) return;
-  if (Math.abs(i - curPage) === 1) { goPage(i); return; }
+  if (onScreen(i)) return;
+  if (!farFrom(i)) { goPage(i); return; }
   pager.classList.add('fade');
   const pausedBefore = pagePaused; // the Back key goes home through here while paused, and that must still work
   setTimeout(() => {
@@ -2589,8 +2616,9 @@ function perform(req) {
   navQueue = navQueue.filter((r) => r !== req);
   navCount = null;
   if (req.kind === 'goto') {
-    // a rule taking over another rule's page inherits where that one came from
-    const from = ruleHold && curPage === ruleHold.page ? ruleHold.from : curPage;
+    // a rule taking over another rule's page inherits where that one came from; spanned, it comes back to the same
+    // position (the first page on screen)
+    const from = ruleHold && onScreen(ruleHold.page) ? ruleHold.from : curPage;
     navQueue = navQueue.filter((r) => r.kind !== 'back'); // whatever was going back is replaced by this
     if (req.hold) ruleHold = { rule: req.rule, name: req.name, page: req.page, from, at: Date.now(), priority: req.priority };
     else if (ruleHold && req.page !== ruleHold.page) ruleHold = null;
@@ -2598,7 +2626,7 @@ function perform(req) {
   } else if (req.kind === 'back') {
     const h = ruleHold;
     ruleHold = null;
-    if (h && curPage === h.page && h.from !== h.page) softGo(h.from);
+    if (h && onScreen(h.page) && h.from !== h.page) softGo(h.from);
   } else {
     ruleHold = null;
     closeSheet(); closeOverview();
@@ -2622,12 +2650,12 @@ function dismiss(req) {
 }
 
 function nextRequest() {
-  const hold = ruleHold && curPage === ruleHold.page ? ruleHold : null;
+  const hold = ruleHold && onScreen(ruleHold.page) ? ruleHold : null;
   // the rule ended after you moved on: its hold is over, so coming back to that page later does not undo it
   if (ruleHold && !hold && navQueue.some((r) => r.kind === 'back' && r.rule === ruleHold.rule)) ruleHold = null;
   navQueue = navQueue.filter((r) => (r.kind === 'back' ? hold && hold.rule === r.rule : r.kind === 'home' ? idleDue() : true));
-  // already there: a rule just takes the page over
-  for (const r of navQueue.filter((r) => r.kind === 'goto' && r.page === curPage)) {
+  // already there (on either screen): a rule just takes the page over
+  for (const r of navQueue.filter((r) => r.kind === 'goto' && onScreen(r.page))) {
     if (r.hold && (!hold || r.priority >= hold.priority)) ruleHold = { rule: r.rule, name: r.name, page: r.page, from: hold ? hold.from : curPage, at: Date.now(), priority: r.priority };
     navQueue = navQueue.filter((x) => x !== r);
   }
@@ -2691,7 +2719,7 @@ export function rotationDue(now = Date.now()) {
   if (pagePaused) return null;
   // like the idle return: a hold only counts on its page and within its own time
   const maxHold = (d.holdMaxMin ?? 30) * 60_000;
-  if (ruleHold && curPage === ruleHold.page && (!maxHold || now - ruleHold.at < maxHold)) return null;
+  if (ruleHold && onScreen(ruleHold.page) && (!maxHold || now - ruleHold.at < maxHold)) return null;
   if (navQueue.length) return null;
   if ($('approval') && !$('approval').hidden) return null;
   if (sheet || !$('overview').hidden) return null;
@@ -2699,8 +2727,22 @@ export function rotationDue(now = Date.now()) {
   if (now - lastUserTouch < (d.touchGraceSec ?? 20) * 1000) return null;
   const list = rotationPages();
   if (!list) return null;
-  return list[(list.indexOf(pages[curPage]?.id) + 1) % list.length];
+  if (rotationTurns(list)) {
+    // every page in panel order: one turn (a page, or a spread when stacked), round to the start after the last
+    if (visiblePages().length >= pages.length) return null;
+    return pages[curPage >= lastStop() ? 0 : Math.min(pages.length - 1, curPage + pagesPerTurn())].id;
+  }
+  // A chosen list keeps its order, counted from the first page on screen. Spanned, a listed page that already shows
+  // (on the other screen) is no step, so the next one after it goes; with every listed page on screen there is none.
+  const at = list.indexOf(pages[curPage]?.id);
+  for (let k = 1; k <= list.length; k++) {
+    const id = list[(at + k) % list.length];
+    if (!pageShown(pages.find((p) => p.id === id))) return id;
+  }
+  return null;
 }
+/** The rotation goes through every page in panel order, so it steps by turning, not by asking for a page. */
+const rotationTurns = (list) => list.length === pages.length && list.every((id, k) => pages[k].id === id);
 /** Rotation is set to step on its own (single skips still apply per step). While the rules are paused from the
  * overview it doesn't step, so it doesn't keep the idle return from taking the panel home either. */
 function rotationArmed(now = Date.now()) {
@@ -2714,9 +2756,11 @@ export function rotationTick(now = Date.now()) {
   const id = rotationDue(now);
   if (id == null) return false;
   const i = pages.findIndex((p) => p.id === id);
-  if (i < 0 || i === curPage) return false;
+  const turn = rotationTurns(rotationPages());
+  if (i < 0 || (turn ? i === curPage : onScreen(i))) return false;
   rotAt = now;
-  goPage(i, true);
+  if (turn) turnPage(1, true, { wrap: true });
+  else goPage(i, true);
   return true;
 }
 setInterval(rotationTick, 1000);
@@ -2834,7 +2878,7 @@ export function openOverview() {
     // Tracks follow the same grid as the icons, even when the page layout was not rebuilt after a resize.
     map.style.gridTemplateColumns = `repeat(${g.cols}, 1fr)`;
     map.style.gridTemplateRows = `repeat(${g.rows}, 1fr)`;
-    const t = h('button', 'ov-tile' + (i === curPage ? ' on' : ''), map, h('div', 'ov-name', h('b', null, `${i + 1}`), rich(` ${p.icon || ''} ${p.title}`)));
+    const t = h('button', 'ov-tile' + (onScreen(i) ? ' on' : ''), map, h('div', 'ov-name', h('b', null, `${i + 1}`), rich(` ${p.icon || ''} ${p.title}`)));
     t.addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); goPage(i, true); });
     return t;
   };
@@ -3006,8 +3050,8 @@ $('dots').addEventListener('pointerup', (e) => {
   if (at === null) return;
   scrubbed = true; // the click that follows a scrub opens nothing
   setTimeout(() => { scrubbed = false; }, 0);
-  if (at !== curPage) goPage(at, true);
-  else flashTitle();
+  if (!onScreen(at)) goPage(at, true);
+  else showPageName(at); // already on screen: just name it (spanned, the one the finger picked, not always the left)
 });
 $('dots').addEventListener('pointercancel', endScrub);
 // a press that leaves the bar before it became a slide is over (its release happens elsewhere)
@@ -3027,7 +3071,8 @@ $('dots').addEventListener('click', (e) => {
   if (e.target.closest('.page-pause, .page-all')) return;
   const dot = e.target.closest('.dot');
   const i = dot ? +dot.dataset.i : -1;
-  if (i >= 0 && i !== curPage && i < pages.length) { haptic(); goPage(i, Math.abs(i - curPage) > 1); return; }
+  // a page already on screen (spanned, either one) opens the overview, like the current page's dot
+  if (i >= 0 && !onScreen(i) && i < pages.length) { haptic(); goPage(i, farFrom(i)); return; }
   openOverview();
 });
 
@@ -3197,8 +3242,8 @@ window.onAndroidKey = (k) => {
   if (wasNight) return;
   if (!$('overview').hidden) closeOverview();
   // spanned, a key turns like a swipe (one page, or a spread when stacked) and wraps once the last page is on screen
-  if (k === 'next') goPage(curPage >= lastStop() ? 0 : curPage + pagesPerTurn(), true);
-  else if (k === 'prev') goPage(curPage <= 0 ? pages.length - 1 : curPage - pagesPerTurn(), true);
+  if (k === 'next') turnPage(1, true, { wrap: true });
+  else if (k === 'prev') turnPage(-1, true, { wrap: true });
 };
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -3222,7 +3267,7 @@ window.onAndroidBack = () => {
   if (closeSessionDetails()) return;
   if (!$('overview').hidden) closeOverview();
   else if (sheet) closeSheet();
-  else if (curPage !== homeIndex()) goPage(homeIndex(), true);
+  else if (!onScreen(homeIndex())) goPage(homeIndex(), true);
   else openOverview();
 };
 window.addEventListener('resize', () => { buildLayout(); goPage(curPage, true); fitPageBar(); });
@@ -3574,7 +3619,7 @@ export function tick() {
   reconcileUnreachableNight(now);
   renderTorch();
   if (!PREVIEW && idleDue() && !navQueue.some((r) => r.kind === 'home')) {
-    if (curPage === homeIndex()) { closeSheet(); closeOverview(); lastNav = Date.now(); } // only a sheet to close
+    if (onScreen(homeIndex())) { closeSheet(); closeOverview(); lastNav = Date.now(); } // only a sheet to close
     // rotation keeps its own page; lastNav stays, so the burn-in dim still measures from the last real change
     else if (rotationArmed()) { closeSheet(); closeOverview(); }
     else { navQueue.push({ kind: 'home', at: Date.now(), priority: -1 }); pump(); }
@@ -3980,7 +4025,7 @@ if (PREVIEW) {
     const list = cfg.pages || [], sel = list[e.data.page];
     const shown = (p) => p.enabled !== false && Array.isArray(p.widgets);
     const i = sel && shown(sel) ? list.slice(0, e.data.page).filter(shown).length : -1;
-    if (i >= 0 && i !== curPage) goPage(i, true);
+    if (i >= 0 && !onScreen(i)) goPage(i, true);
   });
   window.parent.postMessage({ type: 'phonebox-preview-ready' }, location.origin);
 }

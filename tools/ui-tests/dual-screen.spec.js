@@ -122,7 +122,7 @@ async function swipe(page, dx, x, y) {
 }
 
 test.describe('two pages while spanned', () => {
-  test('book: two pages side by side, none crossing the hinge; goPage and a swipe move by one', async ({ page }) => {
+  test('book: two pages side by side, none crossing the hinge; a turn and a swipe move by one', async ({ page }) => {
     await openPanel(page);
     await hingeTo(page, VHINGE);
     await expect(page.locator('body')).toHaveClass(/\bdual-v\b/);
@@ -136,7 +136,10 @@ test.describe('two pages while spanned', () => {
     expect(boxes[0].right).toBeLessThanOrEqual(514);
     expect(boxes[1].left).toBeGreaterThanOrEqual(546);
 
+    // goPage brings a page into view, so the right-hand one is already there; a turn moves one page
     await go(page, 1);
+    expect(await visible(page)).toEqual([0, 1]);
+    await page.evaluate(async () => (await import('/panel/main.js')).turnPage(1));
     expect(await visible(page)).toEqual([1, 2]);
     await go(page, 4);
     expect(await visible(page)).toEqual([3, 4]);
@@ -295,5 +298,163 @@ test.describe('two pages while spanned', () => {
     expect(p1[1]).toBeLessThanOrEqual(514);
     const p2 = await page.locator('.page[data-id="p2"] .w').evaluate((el) => el.getBoundingClientRect().left);
     expect(p2).toBeGreaterThanOrEqual(546);
+  });
+});
+
+// "The current page" means either visible page: a rule, a dot, the overview, the idle return and the widgets that only
+// work while on screen all count the page in the other pane too.
+test.describe('the visible page while spanned', () => {
+  const procsPage = { id: 'p2', title: 'P2', enabled: true,
+    widgets: [{ id: 'pr', type: 'processes', x: 0, y: 0, w: 6, h: 3, options: {} }] };
+  const buttonsPage = { id: 'p1', title: 'P1', enabled: true,
+    widgets: [{ id: 'pb', type: 'pagebuttons', x: 0, y: 0, w: 6, h: 3, options: {} }] };
+  const M = (page, fn, arg) => page.evaluate(async ([src, arg]) => {
+    const m = await import('/panel/main.js');
+    return new Function('m', 'arg', `return (${src})(m, arg);`)(m, arg);
+  }, [fn.toString(), arg]);
+  const onDots = (page) => page.locator('#dots .dot.on').evaluateAll((els) => els.map((e) => +e.dataset.i));
+
+  test('pageOf counts a kind on the right-hand page only while that page shows', async ({ page }) => {
+    await openPanel(page, { pages: [FIVE[0], procsPage, ...FIVE.slice(2)] });
+    await hingeTo(page, VHINGE);
+    expect(await visible(page)).toEqual([0, 1]);
+    expect(await M(page, (m) => m.pageOf('procs'))).toBe(true);
+    await go(page, 2);
+    expect(await M(page, (m) => m.pageOf('procs'))).toBe(false);
+  });
+
+  test('both visible pages have their dot on, and stay active with their neighbours', async ({ page }) => {
+    await openPanel(page);
+    await hingeTo(page, VHINGE);
+    expect(await onDots(page)).toEqual([0, 1]);
+    await go(page, 3);
+    expect(await visible(page)).toEqual([3, 4]);
+    expect(await onDots(page)).toEqual([3, 4]);
+    await go(page, 1);
+    expect(await visible(page)).toEqual([1, 2]);
+    const act = await M(page, (m) => [...m.activeSet()].sort((a, b) => a - b));
+    for (const i of [0, 1, 2, 3]) expect(act).toContain(i);
+  });
+
+  test('a goto or a rule for the right-hand page moves nothing; a rule takes the page over', async ({ page }) => {
+    await openPanel(page);
+    await hingeTo(page, VHINGE);
+    expect(await M(page, (m) => m.gotoPageRef(2))).toBe(1);
+    await page.waitForTimeout(400);
+    expect(await visible(page)).toEqual([0, 1]);
+
+    // already on screen, so the rule takes the page over at once: no countdown card for a switch that moves nothing
+    await M(page, (m) => m.requestPage({ page: 'p2', rule: 'r1', name: 'R1', hold: true, priority: 5 }));
+    await expect.poll(() => M(page, (m) => m.ruleHold && m.ruleHold.page), { timeout: 1000 }).toBe(1);
+    expect(await page.locator('#navCard').evaluate((el) => el.classList.contains('on'))).toBe(false);
+    expect(await M(page, (m) => m.navQueue.length)).toBe(0);
+    await page.waitForTimeout(400);
+    expect(await visible(page)).toEqual([0, 1]);
+  });
+
+  test('the idle return stays put while the home page is in the right pane, and still comes home from elsewhere', async ({ page }) => {
+    await openPanel(page, { display: { homePage: 'p2', idleReturnSec: 1, minDwellSec: 0 } });
+    await hingeTo(page, VHINGE);
+    await go(page, 0);
+    expect(await visible(page)).toEqual([0, 1]);
+    // the idle return would ask with a countdown card first
+    await page.waitForTimeout(3000);
+    expect(await page.locator('#navCard').evaluate((el) => el.classList.contains('on'))).toBe(false);
+    expect(await M(page, (m) => m.navQueue.length)).toBe(0);
+    expect(await visible(page)).toEqual([0, 1]);
+
+    await go(page, 3);
+    await expect.poll(() => visible(page), { timeout: 10000 }).toContain(1);
+  });
+
+  test('the overview marks both visible tiles, and a tap on the right-hand one moves nothing', async ({ page }) => {
+    await openPanel(page);
+    await hingeTo(page, VHINGE);
+    await M(page, (m) => m.openOverview());
+    const onTiles = () => page.locator('#ovGrid .ov-tile').evaluateAll((els) => els.flatMap((e, i) => (e.classList.contains('on') ? [i] : [])));
+    expect(await onTiles()).toEqual([0, 1]);
+    await page.locator('#ovGrid .ov-tile').nth(1).dispatchEvent('click');
+    await page.waitForTimeout(300);
+    expect(await visible(page)).toEqual([0, 1]);
+  });
+
+  test('a tap on the right-hand dot moves nothing: like the current page\'s dot it opens the overview', async ({ page }) => {
+    await openPanel(page);
+    await hingeTo(page, VHINGE);
+    await page.locator('#dots .dot[data-i="1"]').dispatchEvent('click');
+    await page.waitForTimeout(400);
+    expect(await visible(page)).toEqual([0, 1]);
+    await expect(page.locator('#overview')).toBeVisible();
+  });
+
+  test('widgets that only run on screen count the right-hand page', async ({ page }) => {
+    await openPanel(page, { pages: [buttonsPage, ...FIVE.slice(1)] });
+    await hingeTo(page, VHINGE);
+    expect(await M(page, (m) => m.pageShown(m.pages[1]))).toBe(true);
+    expect(await M(page, (m) => m.pageShown(m.pages[2]))).toBe(false);
+    // the page buttons light every page on screen
+    await expect.poll(() => page.locator('.pgb-b.on').evaluateAll((els) => els.map((e) => +e.dataset.i))).toEqual([0, 1]);
+  });
+
+  test('a turn moves one page in a book, but a goto for a visible page does not', async ({ page }) => {
+    await openPanel(page);
+    await hingeTo(page, VHINGE);
+    await go(page, 1);
+    expect(await visible(page)).toEqual([0, 1]);
+    await M(page, (m) => m.turnPage(1));
+    expect(await visible(page)).toEqual([1, 2]);
+    await M(page, (m) => m.turnPage(-1));
+    expect(await visible(page)).toEqual([0, 1]);
+    // next and prev from the computer turn too, and stop at either end
+    await M(page, (m) => m.stepPage('next'));
+    expect(await visible(page)).toEqual([1, 2]);
+    await go(page, 4);
+    await M(page, (m) => m.stepPage('next'));
+    expect(await visible(page)).toEqual([3, 4]);
+
+    await page.setViewportSize(LAPTOP);
+    await hingeTo(page, HHINGE);
+    await go(page, 0);
+    await M(page, (m) => m.stepPage('next'));
+    expect(await visible(page)).toEqual([2, 3]);
+    await M(page, (m) => m.stepPage('prev'));
+    expect(await visible(page)).toEqual([0, 1]);
+  });
+
+  // a step an hour later each time, so the panel's own once-a-second rotation never fires during the test
+  const rotate = (page) => M(page, (m) => { m.rotationTick(Date.now() + 3601e3); return m.visiblePages(); });
+  const rotating = { rotationEnabled: true, rotationSec: 3600, minDwellSec: 0, touchGraceSec: 0 };
+
+  test('automatic rotation turns one page in a book and wraps at the last spread', async ({ page }) => {
+    await openPanel(page, { display: rotating });
+    await hingeTo(page, VHINGE);
+    await go(page, 0);
+    expect(await rotate(page)).toEqual([1, 2]);
+    expect(await rotate(page)).toEqual([2, 3]);
+    expect(await rotate(page)).toEqual([3, 4]);
+    expect(await rotate(page)).toEqual([0, 1]);
+  });
+
+  test('automatic rotation turns a spread when stacked and wraps at the last column', async ({ page }) => {
+    await openPanel(page, { size: LAPTOP, display: rotating });
+    await hingeTo(page, HHINGE);
+    await go(page, 0);
+    expect(await rotate(page)).toEqual([2, 3]);
+    expect(await rotate(page)).toEqual([4]);
+    expect(await rotate(page)).toEqual([0, 1]);
+  });
+
+  test('a rotation list keeps its order and skips a listed page that already shows', async ({ page }) => {
+    await openPanel(page, { display: { ...rotating, rotationPages: ['p1', 'p3', 'p5'] } });
+    await hingeTo(page, VHINGE);
+    await go(page, 0);
+    expect(await rotate(page)).toEqual([2, 3]);
+    expect(await rotate(page)).toEqual([3, 4]);
+    expect(await rotate(page)).toEqual([0, 1]);
+
+    await M(page, (m) => { m.cfg.display.rotationPages = ['p1', 'p2', 'p4']; });
+    // p2 is already on the right of p1
+    expect(await rotate(page)).toEqual([3, 4]);
+    expect(await rotate(page)).toEqual([0, 1]);
   });
 });

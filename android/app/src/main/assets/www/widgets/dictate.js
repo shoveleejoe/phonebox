@@ -1,4 +1,4 @@
-import { API, PANEL_HEADERS, bridge, curPage, h, haptic, icon, pages, t, toast } from '../main.js';
+import { API, PANEL_HEADERS, bridge, h, haptic, icon, pageShown, t, toast } from '../main.js';
 import { W } from '../registry.js';
 
 // ---------------------------------------------------------------- dictation
@@ -34,7 +34,7 @@ W.dictate = {
 
     let alive = true, session = 0;
     const can = !!(bridge && bridge.listen && bridge.canListen);
-    const visible = () => !document.body.classList.contains('night') && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+    const visible = () => !document.body.classList.contains('night') && pageShown(page) && !box.closest('.stack-item:not(.active)');
     let watch = 0;
     const done = () => { sessions.delete(session); session = 0; mic.classList.remove('on'); clearInterval(watch); watch = 0; };
     // update() reaches only widgets near the shown page and stops at night, so a session watches by itself

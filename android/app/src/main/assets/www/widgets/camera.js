@@ -1,4 +1,4 @@
-import { API, PANEL_HEADERS, cfg, curPage, h, pages, t } from '../main.js';
+import { API, PANEL_HEADERS, cfg, h, pageShown, t } from '../main.js';
 import { W } from '../registry.js';
 
 // ---------------------------------------------------------------- camera
@@ -32,7 +32,7 @@ W.camera = {
 
     // document.hidden: the app went to the background (another app, screen off)
     const visible = () => alive && box.isConnected && !document.hidden && !document.body.classList.contains('night')
-      && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+      && pageShown(page) && !box.closest('.stack-item:not(.active)');
     const say = (text) => { note.textContent = text || ''; note.hidden = !text; };
     const clear = () => {
       for (let i = 0; i < 2; i++) {
