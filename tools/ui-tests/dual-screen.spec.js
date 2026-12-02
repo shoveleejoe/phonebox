@@ -638,3 +638,60 @@ test.describe('overlays while spanned', () => {
     }
   }
 });
+
+test.describe('settings and the hinge readout', () => {
+  async function openSettings(page, display = {}) {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/panel/style.css');
+    await page.evaluate(([pages, display]) => {
+      localStorage.clear();
+      localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [],
+        display: { idleReturnSec: 0, dualScreen: 'pages', dualPin: null, dualPinSide: 'end', ...display }, pages }));
+    }, [FIVE, display]);
+    await page.goto('/settings/#general');
+    await expect(page.locator('select[data-bind="display.dualScreen"]')).toBeVisible();
+  }
+  const savedDisplay = (page) => page.evaluate(() => ({ s: cfg.display.dualScreen, p: cfg.display.dualPin, side: cfg.display.dualPinSide }));
+
+  test('the layout select saves "off"', async ({ page }) => {
+    await openSettings(page);
+    await expect(page.locator('select[data-bind="display.dualScreen"] option:checked')).toHaveText('Two pages side by side');
+    await page.locator('select[data-bind="display.dualScreen"]').selectOption('off');
+    expect((await savedDisplay(page)).s).toBe('off');
+    await expect(page.locator('select[data-bind="display.dualScreen"] option:checked')).toHaveText('One wide screen (off)');
+  });
+
+  test('the pin select lists the pages and saves the id; the side select shows only while pinned', async ({ page }) => {
+    await openSettings(page);
+    const pin = page.locator('#dualPinSel');
+    const side = page.locator('select[data-bind="display.dualPinSide"]');
+    await expect(pin.locator('option')).toHaveText(['Nothing pinned', ...FIVE.map((p) => `${p.title}`)].map((s) => new RegExp(s)));
+    await expect(side).toBeHidden();
+    await pin.selectOption('p3');
+    expect((await savedDisplay(page)).p).toBe('p3');
+    await expect(side).toBeVisible();
+    await side.selectOption('start');
+    expect((await savedDisplay(page)).side).toBe('start');
+    await pin.selectOption('');
+    expect((await savedDisplay(page)).p).toBeNull();
+    await expect(side).toBeHidden();
+  });
+
+  test('a saved pin shows its page and the side select on load', async ({ page }) => {
+    await openSettings(page, { dualPin: 'p2' });
+    await expect(page.locator('#dualPinSel')).toHaveValue('p2');
+    await expect(page.locator('select[data-bind="display.dualPinSide"]')).toBeVisible();
+  });
+
+  test('the overview header names the hinge source once one was reported', async ({ page }) => {
+    await openPanel(page);
+    await page.evaluate(() => window.openOverview());
+    await expect(page.locator('#overview')).toBeVisible();
+    await expect(page.locator('#ovHinge')).toBeHidden();
+    await expect(page.locator('.ov-head')).not.toContainText('Hinge:');
+    await page.evaluate(() => window.closeOverview?.());
+    await hingeTo(page, { ...VHINGE, source: 'DisplayMask' });
+    await page.evaluate(() => window.openOverview());
+    await expect(page.locator('.ov-head')).toContainText('Hinge: DisplayMask');
+  });
+});

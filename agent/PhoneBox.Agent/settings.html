@@ -904,6 +904,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="field" style="max-width:420px"><label data-i18n="s.display.orientation">Orientation</label>
           <select data-bind="display.orientation"><option value="landscape" data-i18n="s.display.orientation.landscape">Landscape</option><option value="portrait" data-i18n="s.display.orientation.portrait">Portrait</option><option value="auto" data-i18n="s.display.orientation.auto">Follow the phone</option></select>
           <span class="hint" data-i18n="s.display.orientationHint">You design pages in landscape; in portrait the panel arranges the widgets by itself, top to bottom. Tablets use the same pages, just bigger.</span></div>
+        <div class="field" style="max-width:420px"><label data-i18n="s.display.duo">Two-screen devices (Surface Duo)</label>
+          <label for="dualScreenSel" data-i18n="s.display.duoLayout">Layout</label>
+          <select id="dualScreenSel" data-bind="display.dualScreen"><option value="pages" data-i18n="s.display.duoLayout.pages">Two pages side by side</option><option value="off" data-i18n="s.display.duoLayout.off">One wide screen (off)</option></select>
+          <label for="dualPinSel" data-i18n="s.display.duoPin">Pin a screen</label>
+          <select id="dualPinSel" onchange="cfg.display.dualPin = this.value || null; changed(); syncDualPinSide()"></select>
+          <div id="dualPinSideBox" hidden><label for="dualPinSideSel" data-i18n="s.display.duoPinSide">Pinned screen</label>
+          <select id="dualPinSideSel" data-bind="display.dualPinSide"><option value="start" data-i18n="s.display.duoPinSide.start">Left or top</option><option value="end" data-i18n="s.display.duoPinSide.end">Right or bottom</option></select></div>
+          <span class="hint" data-i18n="s.display.duoHint">Applies only while the panel spans both screens of a device with a hinge. On such a device the panel follows the device's rotation unless the layout is off.</span></div>
         <label class="check"><input type="checkbox" data-bind="display.tabletRows" id="tabletRowsOpt"> <span data-i18n="s.display.tabletRows">More rows on a tablet</span></label>
         <span class="hint" style="display:block;margin:-4px 0 10px" data-i18n="s.display.tabletRowsHint">A landscape tablet keeps the 12 columns and gets more rows (about 8 to 10, from its screen), so a page holds more widgets; upright, it packs 12 across. Widgets below the top 6 rows show only on a tablet: a phone leaves them out without a sign. Update the PhoneBox app on the tablet first, as an older app squeezes those widgets onto extra rows.</span>
         <div class="field" style="max-width:420px"><label for="weekStart" data-i18n="s.display.weekStart">First day of the week</label>
@@ -1244,6 +1252,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 <script src="../panel/locale-zz-night.js"></script>
 <script src="../panel/locale-zz-prayer.js"></script>
 <script src="../panel/locale-zz-bambu.js"></script>
+<script src="../panel/locale-zz-duo.js"></script>
 <script src="../panel/locale-zz-torch.js"></script>
 <script src="../panel/locale-zz-changelog.js"></script>
 <script src="../panel/i18n.js"></script>
@@ -1867,6 +1876,20 @@ function fillHomeSelect() {
   sel.value = cfg.display.homePage || '';
 }
 
+// Pin mode (Settings › Display › Two-screen devices): the pinned page, and which screen it stays on while nothing else moves.
+function fillDualPinSelect() {
+  const sel = $('dualPinSel');
+  if (!sel) return;
+  sel.replaceChildren(h('option', { value: '' }, t('s.display.duoPin.none')), ...cfg.pages.filter((p) => p.id).map((p) => h('option', { value: p.id }, plain(`${p.icon || ''} ${p.title}`))));
+  sel.value = cfg.display.dualPin || '';
+  syncDualPinSide();
+}
+// The side only means something once a page is pinned; a pin whose page was deleted shows as "Nothing pinned".
+function syncDualPinSide() {
+  const sel = $('dualPinSel'), box = $('dualPinSideBox');
+  if (box) box.hidden = !sel?.value;
+}
+
 function fillRotationPages() {
   const box = $('rotationPages');
   if (!box) return;
@@ -1906,6 +1929,7 @@ function renderRotationEnabled() {
 
 function renderPageEditor() {
   fillHomeSelect();
+  fillDualPinSelect();
   fillRotationPages();
   renderRotationEnabled();
   const p = curPage();

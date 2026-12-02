@@ -1952,6 +1952,9 @@ let lastHour12 = null;
 // The fold as the native app last reported it (CSS px, relative to the viewport), or null. It can arrive before the first
 // layout, so it is only kept here: buildLayout reads it.
 let hinge = null;
+/** The source of the last hinge the app reported ("WindowManager" or "DisplayMask"): the overview's diagnostics line. Stays empty on a
+ *  phone, which never reports one, so the line is only there on a device with a hinge. */
+let hingeSource = '';
 /** The panes while spanned (dual.js), else null. Recomputed by buildLayout from the hinge, the window and the settings. */
 export let dual = null;
 /** The size a page is laid out for: one pane while spanned, else the window. */
@@ -1985,6 +1988,7 @@ export function applyDual() {
 
 window.onAndroidHinge = (o) => {
   hinge = o && typeof o === 'object' ? o : null;
+  if (hinge) hingeSource = String(hinge.source || '');
   if (layoutKey) applyDual();
 };
 
@@ -2892,6 +2896,10 @@ export function openOverview() {
     return t;
   };
   $('ovGrid').replaceChildren(...pages.map(tile));
+  // which hinge path works on this device, for the owner to read without a debugger (spec: Diagnostics)
+  const oh = $('ovHinge');
+  oh.hidden = !hingeSource;
+  oh.textContent = hingeSource ? t('panel.hingeSource', { source: hingeSource }) : '';
   renderRulesBtn();
   renderAodBtn();
   // the phone's own Phone bridge screen (clipboard sharing with a Mac): only inside the Android app, and only when the agent
