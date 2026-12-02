@@ -1,0 +1,38 @@
+// Pane geometry for a panel spanned across a dual-screen device (Surface Duo). Pure: no DOM, so the layout can be
+// unit-tested and reused wherever the viewport size and hinge are known.
+
+/**
+ * @typedef {{ x: number, y: number, w: number, h: number }} Box CSS pixels, relative to the viewport
+ * @param {number} viewW viewport width, CSS pixels
+ * @param {number} viewH viewport height, CSS pixels
+ * @param {(Box & { orientation?: 'vertical'|'horizontal' })|null} hinge the fold as reported by the native app
+ * @param {{ dualScreen?: string, dualPin?: string|null, dualPinSide?: string }} [display] the panel's cfg.display
+ * @returns {{ axis: 'v'|'h', panes: [Box, Box], hinge: Box, pin: { side: 'start'|'end', pageId: string }|null,
+ *   main: 0|1 }|null} null when the panel should stay a single screen. panes[0] is the left or top screen.
+ */
+export function dualLayout(viewW, viewH, hinge, display) {
+  const d = display || {};
+  if ((d.dualScreen == null ? 'pages' : d.dualScreen) !== 'pages') return null;
+  if (!hinge) return null;
+  const { x, y, w, h } = hinge;
+  if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return null;
+  // A hinge that reaches past the viewport (stale report, split-screen with another app) leaves no second pane.
+  if (x < 0 || y < 0 || x + w > viewW || y + h > viewH) return null;
+
+  const vertical = hinge.orientation !== 'horizontal';
+  const panes = vertical
+    ? [{ x: 0, y: 0, w: x, h: viewH }, { x: x + w, y: 0, w: viewW - (x + w), h: viewH }]
+    : [{ x: 0, y: 0, w: viewW, h: y }, { x: 0, y: y + h, w: viewW, h: viewH - (y + h) }];
+  if (panes.some((p) => p.w <= 0 || p.h <= 0)) return null;
+
+  const pageId = typeof d.dualPin === 'string' ? d.dualPin.trim() : '';
+  const side = d.dualPinSide === 'start' ? 'start' : 'end';
+  const pin = pageId ? { side, pageId } : null;
+  // The pinned pane is fixed; the other one is where the user navigates. Unpinned, the right (portrait-held, vertical
+  // hinge) or top (laptop) screen takes the pages.
+  const main = pin ? (side === 'end' ? 0 : 1) : (vertical ? 1 : 0);
+  return { axis: vertical ? 'v' : 'h', panes, hinge: { x, y, w, h }, pin, main };
+}
+
+/** The size the grid should lay out in: the first pane (both are the same size), or the whole viewport. */
+export const paneSize = (dual, viewW, viewH) => (dual ? { w: dual.panes[0].w, h: dual.panes[0].h } : { w: viewW, h: viewH });
